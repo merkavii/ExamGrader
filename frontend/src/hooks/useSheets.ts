@@ -35,3 +35,12 @@ export function useSubmitAnswers(examId: string, studentId: string) {
     },
   });
 }
+
+export function useExtractAnswersFromImage(examId: string, studentId: string) {
+  // ? عمداً Mutation است نه Query - نتیجه استخراج به فایل آپلودشده وابسته است
+  // ? و نباید کش/دوباره‌استفاده شود؛ هیچ داده‌ای هم در Backend تغییر نمی‌کند
+  // ? پس invalidateQueries لازم نیست.
+  return useMutation({
+    mutationFn: (imageFile: File) => sheetsApi.extractFromImage(examId, studentId, imageFile),
+  });
+}

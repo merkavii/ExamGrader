@@ -206,3 +206,19 @@ export interface ClassComparison {
   class_average_percentage: number;
   difference: number;
 }
+
+// * ------------------------------ Answer Extraction (Image) ------------------------------
+// ? آینه دقیق extraction/answer_sheet_extractor.py
+
+export interface ExtractedAnswer {
+  question_id: string;
+  raw_text: string;
+  suggested_answer: AnswerContent;
+  extraction_confidence: number;
+}
+
+export interface AnswerSheetExtractionResult {
+  image_quality_score: number;
+  quality_issues: string[];
+  extracted_answers: ExtractedAnswer[];
+}

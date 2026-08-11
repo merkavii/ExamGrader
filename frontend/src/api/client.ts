@@ -29,19 +29,38 @@ export async function apiRequest<TResponse>(
   path: string,
   options: RequestOptions = {}
 ): Promise<TResponse> {
-  const url = new URL(API_BASE_URL + path);
-  if (options.params) {
-    for (const [key, value] of Object.entries(options.params)) {
-      if (value !== undefined) url.searchParams.set(key, value);
-    }
-  }
-
-  const response = await fetch(url.toString(), {
+  const url = buildUrl(path, options.params);
+  const response = await fetch(url, {
     method: options.method ?? "GET",
     headers: options.body ? { "Content-Type": "application/json" } : undefined,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
+  return handleResponse<TResponse>(response);
+}
 
+// ? برای آپلود فایل (مثلاً عکس برگه پاسخ) - عمداً یک تابع جدا از apiRequest
+// ? است چون FormData را هرگز نباید JSON.stringify کرد و Content-Type را هم
+// ! نباید دستی گذاشت (مرورگر خودش boundary درست را برای multipart می‌سازد؛
+// ! ست‌کردن دستی Content-Type اینجا باعث خراب‌شدن درخواست می‌شود).
+export async function apiUpload<TResponse>(
+  path: string,
+  formData: FormData
+): Promise<TResponse> {
+  const response = await fetch(buildUrl(path), { method: "POST", body: formData });
+  return handleResponse<TResponse>(response);
+}
+
+function buildUrl(path: string, params?: Record<string, string | undefined>): string {
+  const url = new URL(API_BASE_URL + path);
+  if (params) {
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined) url.searchParams.set(key, value);
+    }
+  }
+  return url.toString();
+}
+
+async function handleResponse<TResponse>(response: Response): Promise<TResponse> {
   if (!response.ok) {
     // ? FastAPI خطاهای HTTPException را به شکل {"detail": "..."} برمی‌گرداند
     // ? و خطاهای Validation را به شکل {"detail": [...]}. هر دو حالت را می‌گیریم.

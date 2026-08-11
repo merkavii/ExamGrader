@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ai.ollama_provider import OllamaProvider
 from analytics.class_analytics import ClassAnalyticsService
 from analytics.student_analytics import StudentAnalyticsService
-from config.settings import get_settings
+from config.settings import Settings, get_settings
 from extraction.answer_sheet_extractor import AnswerSheetExtractor
 from grading.grading_service import GradingService
 from grading.orchestrator import GradingOrchestrator
@@ -32,6 +32,7 @@ from infrastructure.repositories.sql_student_repository import (
 )
 from ocr.ocr_client import OCRClient
 from ocr.tesseract_ocr_client import TesseractOCRClient
+from ocr.vision_llm_ocr_client import VisionLLMOCRClient
 
 DbSession = Annotated[Session, Depends(get_db_session)]
 
@@ -128,11 +129,26 @@ StudentAnalyticsServiceDep = Annotated[
 ]
 
 
-def get_ocr_client() -> OCRClient:
-    # ? مثل get_llm_client - سبک است، نیازی به cache ندارد. زبان از تنظیمات
-    # ? می‌آید تا بدون تغییر کد قابل عوض‌کردن باشد (مثلاً وقتی فقط انگلیسی لازم است).
-    settings = get_settings()
+def select_ocr_client(settings: Settings) -> OCRClient:
+    """
+    ? انتخاب پیاده‌سازی OCRClient بر اساس settings.ocr_provider.
+
+    ! این تابع عمداً از get_ocr_client جدا شده و به FastAPI Depends وابسته
+    ! نیست - یعنی مستقیماً و بدون بالا آوردن کل اپلیکیشن قابل تست است (فقط
+    ! یک شیء Settings بساز و صدا بزن).
+    """
+    if settings.ocr_provider == "vision_llm":
+        return VisionLLMOCRClient(
+            model=settings.vision_ocr_model, base_url=settings.ollama_base_url
+        )
+    # ? "tesseract" پیش‌فرض و fallback برای هر مقدار ناشناخته است - تا یک
+    # ! typo در تنظیمات باعث Exception نشود، بلکه به رفتار شناخته‌شده برگردد.
     return TesseractOCRClient(language=settings.ocr_language)
+
+
+def get_ocr_client() -> OCRClient:
+    # ? مثل get_llm_client - سبک است، نیازی به cache ندارد.
+    return select_ocr_client(get_settings())
 
 
 def get_answer_sheet_extractor(
