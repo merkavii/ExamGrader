@@ -1,10 +1,15 @@
 // * ==============================================================================
 // *                          API: Sheets (Answers)
 // * ==============================================================================
-// ? منطبق با app/routers/sheets.py
 
 import { apiRequest, apiUpload } from "./client";
-import type { AnswerSheetExtractionResult, SheetStatus, StudentAnswer } from "@/types/domain";
+import type {
+  AnswerSheetExtractionResult,
+  CSVImportSummary,
+  PDFExtractionResult,
+  SheetStatus,
+  StudentAnswer,
+} from "@/types/domain";
 import type { SheetSubmitRequest } from "@/types/requests";
 
 export const sheetsApi = {
@@ -19,8 +24,6 @@ export const sheetsApi = {
 
   listStatuses: (examId: string) => apiRequest<SheetStatus[]>(`/exams/${examId}/sheets`),
 
-  // ? فقط پیشنهاد برمی‌گرداند - هیچ‌چیز در Backend ذخیره نمی‌شود (طبق طراحی
-  // ! endpoint واقعی). ثبت نهایی همچنان با submitAnswers بالا انجام می‌شود.
   extractFromImage: (examId: string, studentId: string, imageFile: File) => {
     const formData = new FormData();
     formData.append("image", imageFile);
@@ -28,5 +31,20 @@ export const sheetsApi = {
       `/exams/${examId}/students/${studentId}/answers/extract-from-image`,
       formData
     );
+  },
+
+  extractFromPdf: (examId: string, studentId: string, pdfFile: File) => {
+    const formData = new FormData();
+    formData.append("pdf", pdfFile);
+    return apiUpload<PDFExtractionResult>(
+      `/exams/${examId}/students/${studentId}/answers/extract-from-pdf`,
+      formData
+    );
+  },
+
+  importCsv: (examId: string, csvFile: File) => {
+    const formData = new FormData();
+    formData.append("file", csvFile);
+    return apiUpload<CSVImportSummary>(`/exams/${examId}/import-csv`, formData);
   },
 };

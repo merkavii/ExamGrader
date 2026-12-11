@@ -8,11 +8,45 @@
 
 from fastapi import APIRouter, HTTPException
 
-from app.dependencies import ClassAnalyticsServiceDep, StudentAnalyticsServiceDep
+from app.dependencies import (
+    ClassAnalyticsServiceDep,
+    ExamRepositoryDep,
+    GradeResultRepositoryDep,
+    SchoolClassRepositoryDep,
+    StudentAnalyticsServiceDep,
+    StudentRepositoryDep,
+)
+from app.schemas import DashboardSummaryResponse
 from analytics.class_analytics import ExamClassAnalytics
 from analytics.student_analytics import ClassComparison, StudentAnalytics
+from domain.models.enums import GradingStatus
 
 router = APIRouter(tags=["analytics"])
+
+
+@router.get("/dashboard/summary", response_model=DashboardSummaryResponse)
+def get_dashboard_summary(
+    class_repository: SchoolClassRepositoryDep,
+    student_repository: StudentRepositoryDep,
+    exam_repository: ExamRepositoryDep,
+    grade_result_repository: GradeResultRepositoryDep,
+) -> DashboardSummaryResponse:
+    classes = class_repository.list_all()
+    students = student_repository.list_all()
+    exams = exam_repository.list_all()
+    all_results = grade_result_repository.list_all()
+
+    graded_sheets = {(r.exam_id, r.student_id) for r in all_results}
+    needs_review_count = sum(
+        1 for r in all_results if r.status == GradingStatus.NEEDS_REVIEW
+    )
+    return DashboardSummaryResponse(
+        class_count=len(classes),
+        student_count=len(students),
+        exam_count=len(exams),
+        graded_sheet_count=len(graded_sheets),
+        needs_review_count=needs_review_count,
+    )
 
 
 @router.get("/exams/{exam_id}/analytics", response_model=ExamClassAnalytics)

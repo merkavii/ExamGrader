@@ -1,13 +1,14 @@
 // * ==============================================================================
 // *                          API: Grading
 // * ==============================================================================
-// ? منطبق با app/routers/grading.py
-// ! grade و gradeAll واقعاً تصحیح را (دوباره) اجرا می‌کنند - فقط از دکمه
-// ! "تصحیح" صدا زده شوند. getResults فقط می‌خواند و هرگز تصحیح نمی‌کند - این
-// ! برای صفحه "نمایش نتیجه" استفاده می‌شود (طبق قانون صریح پروژه).
 
-import { apiRequest } from "./client";
-import type { ExamScoreSummary, GradeResult } from "@/types/domain";
+import { API_BASE_URL, apiRequest } from "./client";
+import type {
+  ExamProcessingStatus,
+  ExamScoreSummary,
+  GradeHistoryEntry,
+  GradeResult,
+} from "@/types/domain";
 
 export const gradingApi = {
   gradeSingleSheet: (examId: string, studentId: string) =>
@@ -25,4 +26,12 @@ export const gradingApi = {
 
   getExamResults: (examId: string) =>
     apiRequest<ExamScoreSummary[]>(`/exams/${examId}/results`),
+
+  getProcessingStatus: (examId: string) =>
+    apiRequest<ExamProcessingStatus>(`/exams/${examId}/processing-status`),
+
+  getHistory: (examId: string) =>
+    apiRequest<GradeHistoryEntry[]>(`/exams/${examId}/history`),
+
+  getReportCsvUrl: (examId: string) => `${API_BASE_URL}/exams/${examId}/report/csv`,
 };

@@ -5,7 +5,7 @@
 # ? این کلاس Protocol تعریف‌شده در domain/repositories/exam_repository.py را
 # ? بدون وراثت صریح پیاده‌سازی می‌کند (Structural Typing پایتون).
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from domain.models.exam import Exam, Question
@@ -15,7 +15,13 @@ from infrastructure.database.mappers import (
     question_from_orm,
     question_to_orm,
 )
-from infrastructure.database.models import ExamORM, QuestionORM
+from infrastructure.database.models import (
+    ExamORM,
+    GradeHistoryORM,
+    GradeResultORM,
+    QuestionORM,
+    StudentAnswerORM,
+)
 
 
 class SqlExamRepository:
@@ -43,6 +49,15 @@ class SqlExamRepository:
     def delete(self, exam_id: str) -> None:
         orm_exam = self._session.get(ExamORM, exam_id)
         if orm_exam:
+            self._session.execute(
+                delete(GradeHistoryORM).where(GradeHistoryORM.exam_id == exam_id)
+            )
+            self._session.execute(
+                delete(GradeResultORM).where(GradeResultORM.exam_id == exam_id)
+            )
+            self._session.execute(
+                delete(StudentAnswerORM).where(StudentAnswerORM.exam_id == exam_id)
+            )
             self._session.delete(orm_exam)
             self._session.commit()
 

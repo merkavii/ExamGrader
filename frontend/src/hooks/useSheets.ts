@@ -29,6 +29,7 @@ export function useSubmitAnswers(examId: string, studentId: string) {
       sheetsApi.submitAnswers(examId, studentId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exams", examId, "sheets"] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "processing-status"] });
       queryClient.invalidateQueries({
         queryKey: ["exams", examId, "students", studentId, "answers"],
       });
@@ -37,10 +38,24 @@ export function useSubmitAnswers(examId: string, studentId: string) {
 }
 
 export function useExtractAnswersFromImage(examId: string, studentId: string) {
-  // ? عمداً Mutation است نه Query - نتیجه استخراج به فایل آپلودشده وابسته است
-  // ? و نباید کش/دوباره‌استفاده شود؛ هیچ داده‌ای هم در Backend تغییر نمی‌کند
-  // ? پس invalidateQueries لازم نیست.
   return useMutation({
     mutationFn: (imageFile: File) => sheetsApi.extractFromImage(examId, studentId, imageFile),
+  });
+}
+
+export function useExtractAnswersFromPdf(examId: string, studentId: string) {
+  return useMutation({
+    mutationFn: (pdfFile: File) => sheetsApi.extractFromPdf(examId, studentId, pdfFile),
+  });
+}
+
+export function useImportAnswersCsv(examId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (csvFile: File) => sheetsApi.importCsv(examId, csvFile),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "sheets"] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "processing-status"] });
+    },
   });
 }

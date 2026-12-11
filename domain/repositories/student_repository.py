@@ -24,6 +24,10 @@ class StudentRepository(Protocol):
 class StudentAnswerRepository(Protocol):
     def save(self, answer: StudentAnswer) -> None: ...
 
+    def get_by_triple(
+        self, exam_id: str, student_id: str, question_id: str
+    ) -> StudentAnswer | None: ...
+
     def get_by_student_and_exam(
         self, student_id: str, exam_id: str
     ) -> list[StudentAnswer]: ...

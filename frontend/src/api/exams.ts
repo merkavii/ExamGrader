@@ -1,7 +1,6 @@
 // * ==============================================================================
 // *                          API: Exams / Questions
 // * ==============================================================================
-// ? منطبق با app/routers/exams.py
 
 import { apiRequest } from "./client";
 import type { Exam, Question } from "@/types/domain";
@@ -14,6 +13,9 @@ export const examsApi = {
 
   create: (payload: ExamCreateRequest) =>
     apiRequest<Exam>("/exams", { method: "POST", body: payload }),
+
+  delete: (examId: string) =>
+    apiRequest<void>(`/exams/${examId}`, { method: "DELETE" }),
 
   listQuestions: (examId: string) =>
     apiRequest<Question[]>(`/exams/${examId}/questions`),

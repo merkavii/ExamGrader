@@ -43,6 +43,7 @@ export interface CorrectAnswer {
   selected_option?: string | null;
   text?: string | null;
   numeric_value?: number | null;
+  unit?: string | null;
   matching_pairs?: Record<string, string> | null;
   essay_reference?: string | null;
 }
@@ -95,6 +96,7 @@ export interface AnswerContent {
   selected_option?: string | null;
   text?: string | null;
   numeric_value?: number | null;
+  unit?: string | null;
   matching_pairs?: Record<string, string> | null;
 }
 
@@ -106,6 +108,9 @@ export interface StudentAnswer {
   answer_content: AnswerContent;
   source: AnswerSource;
   extraction_confidence?: number | null;
+  image_quality?: number | null;
+  extracted_text?: string | null;
+  source_metadata?: Record<string, string> | null;
 }
 
 export interface SheetStatus {
@@ -157,6 +162,53 @@ export interface ReviewQueueItem {
   exam_title: string;
   question_text: string;
   question_topic?: string | null;
+  question_type?: QuestionType | null;
+  student_answer?: AnswerContent | null;
+  extracted_text?: string | null;
+  correct_answer?: CorrectAnswer | null;
+}
+
+export interface GradeHistoryEntry {
+  id: string;
+  grade_result_id: string;
+  exam_id: string;
+  student_id: string;
+  question_id: string;
+  previous_score?: number | null;
+  new_score: number;
+  previous_status?: GradingStatus | null;
+  new_status: GradingStatus;
+  grading_method: GradingMethod;
+  graded_by: string;
+  reasoning: string;
+  changed_by: string;
+  created_at: string;
+}
+
+export interface SheetProcessingItem {
+  student_id: string;
+  student_full_name: string;
+  student_code?: string | null;
+  answered_questions: number;
+  total_questions: number;
+  graded_questions: number;
+  needs_review_count: number;
+  overridden_count: number;
+  total_score?: number | null;
+  max_total_score?: number | null;
+  percentage?: number | null;
+  overall_status: GradingStatus;
+}
+
+export interface ExamProcessingStatus {
+  exam_id: string;
+  exam_title: string;
+  total_questions: number;
+  submitted_sheets_count: number;
+  graded_sheets_count: number;
+  needs_review_count: number;
+  overridden_count: number;
+  sheets: SheetProcessingItem[];
 }
 
 // * ---------------------------------- Analytics ----------------------------------
@@ -215,10 +267,51 @@ export interface ExtractedAnswer {
   raw_text: string;
   suggested_answer: AnswerContent;
   extraction_confidence: number;
+  image_quality?: number | null;
 }
 
 export interface AnswerSheetExtractionResult {
   image_quality_score: number;
   quality_issues: string[];
   extracted_answers: ExtractedAnswer[];
+}
+
+export interface PDFExtractionResult {
+  page_count: number;
+  extraction_mode: "text" | "ocr" | "hybrid";
+  extraction: AnswerSheetExtractionResult;
+}
+
+export interface CSVImportSummary {
+  total_rows: number;
+  imported_count: number;
+  skipped_count: number;
+  errors: Array<{ row_number: number; detail: string }>;
+}
+
+export interface DashboardSummary {
+  class_count: number;
+  student_count: number;
+  exam_count: number;
+  graded_sheet_count: number;
+  needs_review_count: number;
+}
+
+export interface ServicesHealth {
+  ocr_provider: string;
+  tesseract: {
+    available: boolean;
+    version?: string;
+    languages?: string[];
+    configured_language?: string;
+    error?: string;
+  };
+  ollama: {
+    available: boolean;
+    base_url: string;
+    configured_model: string;
+    models: string[];
+    model_ready?: boolean;
+    error?: string;
+  };
 }

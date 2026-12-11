@@ -31,6 +31,8 @@ class GradingOrchestrator:
         self,
         graders: dict[QuestionType, BaseGrader] | None = None,
         llm_client: LLMClient | None = None,
+        short_answer_similarity_threshold: float = 0.85,
+        prefer_deterministic_short_answer: bool = False,
     ) -> None:
         # ? اگر graders صریحاً داده شود (مثلاً در تست‌ها)، همان استفاده می‌شود
         # ? و llm_client نادیده گرفته می‌شود - کنترل کامل دست صداکننده است.
@@ -44,12 +46,12 @@ class GradingOrchestrator:
             QuestionType.NUMERIC: NumericGrader(),
         }
 
-        # ! ShortAnswerGrader و EssayGrader فقط وقتی ثبت می‌شوند که llm_client
-        # ! داده شده باشد - چون بدون آن، ساخت این دو Grader اصلاً معنا ندارد.
-        # ! این یعنی رفتار فاز ۲ (بدون llm_client -> UnsupportedQuestionTypeError
-        # ! برای SHORT_ANSWER/ESSAY) دست‌نخورده می‌ماند.
         if llm_client is not None:
-            self._graders[QuestionType.SHORT_ANSWER] = ShortAnswerGrader(llm_client)
+            self._graders[QuestionType.SHORT_ANSWER] = ShortAnswerGrader(
+                llm_client,
+                similarity_threshold=short_answer_similarity_threshold,
+                prefer_deterministic_match=prefer_deterministic_short_answer,
+            )
             self._graders[QuestionType.ESSAY] = EssayGrader(llm_client)
 
     def grade_question(

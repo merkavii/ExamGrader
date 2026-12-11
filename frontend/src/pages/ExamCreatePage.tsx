@@ -136,6 +136,7 @@ function QuestionForm({ examId }: { examId: string }) {
   const [correctText, setCorrectText] = useState("");
   const [numericValue, setNumericValue] = useState("");
   const [numericTolerance, setNumericTolerance] = useState("0");
+  const [numericUnit, setNumericUnit] = useState("");
   const [essayReference, setEssayReference] = useState("");
   const [rubricRows, setRubricRows] = useState<RubricRow[]>([{ description: "", points: "" }]);
 
@@ -148,6 +149,7 @@ function QuestionForm({ examId }: { examId: string }) {
     setCorrectText("");
     setNumericValue("");
     setNumericTolerance("0");
+    setNumericUnit("");
     setEssayReference("");
     setRubricRows([{ description: "", points: "" }]);
   };
@@ -186,7 +188,10 @@ function QuestionForm({ examId }: { examId: string }) {
         payload = {
           question_text: questionText,
           question_type: "numeric",
-          correct_answer: { numeric_value: Number(numericValue) },
+          correct_answer: {
+            numeric_value: Number(numericValue),
+            unit: numericUnit.trim() || undefined,
+          },
           numeric_tolerance: Number(numericTolerance),
           max_score: Number(maxScore),
           topic: topic || undefined,
@@ -302,7 +307,7 @@ function QuestionForm({ examId }: { examId: string }) {
           )}
 
           {questionType === "numeric" && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-2">
                 <Label>پاسخ صحیح</Label>
                 <Input
@@ -322,6 +327,14 @@ function QuestionForm({ examId }: { examId: string }) {
                   value={numericTolerance}
                   onChange={(e) => setNumericTolerance(e.target.value)}
                   required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>واحد (اختیاری)</Label>
+                <Input
+                  placeholder="مثلاً m/s یا کیلوگرم"
+                  value={numericUnit}
+                  onChange={(e) => setNumericUnit(e.target.value)}
                 />
               </div>
             </div>

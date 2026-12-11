@@ -29,6 +29,7 @@ class CorrectAnswer(BaseModel):
     selected_option: str | None = None          # MULTIPLE_CHOICE, TRUE_FALSE
     text: str | None = None                       # SHORT_ANSWER, FILL_IN_BLANK
     numeric_value: float | None = None            # NUMERIC
+    unit: str | None = None                       # NUMERIC (optional unit, e.g. "m/s", "kg")
     matching_pairs: dict[str, str] | None = None  # MATCHING -> {"1": "A", "2": "B"}
     essay_reference: str | None = None            # ESSAY -> پاسخ نمونه/مرجع برای LLM
 

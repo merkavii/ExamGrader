@@ -75,14 +75,35 @@ class SqlStudentAnswerRepository:
         self._session = session
 
     def save(self, answer: StudentAnswer) -> None:
-        existing = self._session.get(StudentAnswerORM, answer.id)
+        existing = self._session.scalars(
+            select(StudentAnswerORM).where(
+                StudentAnswerORM.exam_id == answer.exam_id,
+                StudentAnswerORM.student_id == answer.student_id,
+                StudentAnswerORM.question_id == answer.question_id,
+            )
+        ).first()
         if existing:
             existing.answer_content = answer.answer_content.model_dump(exclude_none=True)
             existing.source = answer.source.value
             existing.extraction_confidence = answer.extraction_confidence
+            existing.image_quality = answer.image_quality
+            existing.extracted_text = answer.extracted_text
+            existing.source_metadata = answer.source_metadata
         else:
             self._session.add(student_answer_to_orm(answer))
         self._session.commit()
+
+    def get_by_triple(
+        self, exam_id: str, student_id: str, question_id: str
+    ) -> StudentAnswer | None:
+        orm_answer = self._session.scalars(
+            select(StudentAnswerORM).where(
+                StudentAnswerORM.exam_id == exam_id,
+                StudentAnswerORM.student_id == student_id,
+                StudentAnswerORM.question_id == question_id,
+            )
+        ).first()
+        return student_answer_from_orm(orm_answer) if orm_answer else None
 
     def get_by_student_and_exam(
         self, student_id: str, exam_id: str

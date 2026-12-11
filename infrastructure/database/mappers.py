@@ -7,12 +7,13 @@
 # ? پروژه را می‌گیرد و اگر ساختار ORM عوض شود، فقط همین فایل تغییر می‌کند.
 
 from domain.models.exam import CorrectAnswer, Exam, Question
-from domain.models.grading_result import ConfidenceScore, GradeResult
+from domain.models.grading_result import ConfidenceScore, GradeHistoryEntry, GradeResult
 from domain.models.rubric import Rubric
 from domain.models.school_class import SchoolClass
 from domain.models.student import AnswerContent, Student, StudentAnswer
 from infrastructure.database.models import (
     ExamORM,
+    GradeHistoryORM,
     GradeResultORM,
     QuestionORM,
     SchoolClassORM,
@@ -96,6 +97,9 @@ def student_answer_to_orm(answer: StudentAnswer) -> StudentAnswerORM:
         answer_content=answer.answer_content.model_dump(exclude_none=True),
         source=answer.source.value,
         extraction_confidence=answer.extraction_confidence,
+        image_quality=answer.image_quality,
+        extracted_text=answer.extracted_text,
+        source_metadata=answer.source_metadata,
     )
 
 
@@ -108,6 +112,9 @@ def student_answer_from_orm(orm_answer: StudentAnswerORM) -> StudentAnswer:
         answer_content=AnswerContent(**orm_answer.answer_content),
         source=orm_answer.source,
         extraction_confidence=orm_answer.extraction_confidence,
+        image_quality=orm_answer.image_quality,
+        extracted_text=orm_answer.extracted_text,
+        source_metadata=orm_answer.source_metadata,
     )
 
 
@@ -160,4 +167,42 @@ def grade_result_from_orm(orm_result: GradeResultORM) -> GradeResult:
         graded_by=orm_result.graded_by,
         created_at=orm_result.created_at,
         updated_at=orm_result.updated_at,
+    )
+
+
+def grade_history_to_orm(entry: GradeHistoryEntry) -> GradeHistoryORM:
+    return GradeHistoryORM(
+        id=entry.id,
+        grade_result_id=entry.grade_result_id,
+        exam_id=entry.exam_id,
+        student_id=entry.student_id,
+        question_id=entry.question_id,
+        previous_score=entry.previous_score,
+        new_score=entry.new_score,
+        previous_status=entry.previous_status.value if entry.previous_status else None,
+        new_status=entry.new_status.value,
+        grading_method=entry.grading_method.value,
+        graded_by=entry.graded_by,
+        reasoning=entry.reasoning,
+        changed_by=entry.changed_by,
+        created_at=entry.created_at,
+    )
+
+
+def grade_history_from_orm(orm_entry: GradeHistoryORM) -> GradeHistoryEntry:
+    return GradeHistoryEntry(
+        id=orm_entry.id,
+        grade_result_id=orm_entry.grade_result_id,
+        exam_id=orm_entry.exam_id,
+        student_id=orm_entry.student_id,
+        question_id=orm_entry.question_id,
+        previous_score=orm_entry.previous_score,
+        new_score=orm_entry.new_score,
+        previous_status=orm_entry.previous_status,
+        new_status=orm_entry.new_status,
+        grading_method=orm_entry.grading_method,
+        graded_by=orm_entry.graded_by,
+        reasoning=orm_entry.reasoning,
+        changed_by=orm_entry.changed_by,
+        created_at=orm_entry.created_at,
     )

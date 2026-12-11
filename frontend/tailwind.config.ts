@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import tailwindcssAnimate from "tailwindcss-animate";
 
 // * پالت رنگ و توکن‌های طراحی - هماهنگ با هویت "سامانه آموزشی هوشمند"،
 // * نه یک قالب SaaS عمومی. رنگ اصلی از طیف آبی/بنفش تیره (اعتماد + هوش مصنوعی)
@@ -65,7 +66,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [tailwindcssAnimate],
 };
 
 export default config;

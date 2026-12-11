@@ -10,23 +10,32 @@
 # ! برای متن فارسی بی‌معنا خواهد بود - این محدودیت نصب سیستم است، نه باگ این کلاس.
 
 import io
+import os
 
 import pytesseract
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from pytesseract import Output
 
 from ocr.ocr_client import OCRClient, OCRLine, OCRResult
 
 
 class TesseractOCRClient(OCRClient):
-    def __init__(self, language: str = "fas+eng") -> None:
+    def __init__(
+        self, language: str = "fas+eng", tesseract_cmd: str | None = None
+    ) -> None:
         # ? "fas+eng" یعنی Tesseract همزمان دو زبان را در نظر می‌گیرد - لازم
         # ? چون پاسخ‌های عددی و برخی نام‌ها ممکن است با ارقام/حروف انگلیسی
         # ? نوشته شده باشند.
         self._language = language
+        if tesseract_cmd and os.path.exists(tesseract_cmd):
+            pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
 
     def extract_text(self, image_bytes: bytes) -> OCRResult:
-        image = Image.open(io.BytesIO(image_bytes))
+        try:
+            image = Image.open(io.BytesIO(image_bytes))
+            image.load()
+        except (UnidentifiedImageError, OSError) as error:
+            raise ValueError("Invalid or corrupted image data for OCR") from error
 
         # ? image_to_data به‌جای image_to_string استفاده می‌شود چون هم مرز
         # ? خطوط (line_num/block_num/par_num) هم Confidence per-word را

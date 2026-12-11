@@ -41,6 +41,14 @@ def confidence_tier(final_confidence: float) -> str:
 
 
 class ConfidenceEngine:
+    def __init__(
+        self,
+        auto_accept_threshold: float = AUTO_ACCEPT_THRESHOLD,
+        review_threshold: float = REVIEW_THRESHOLD,
+    ) -> None:
+        self._auto_accept_threshold = auto_accept_threshold
+        self._review_threshold = review_threshold
+
     def evaluate(
         self,
         grade_result: GradeResult,
@@ -53,11 +61,15 @@ class ConfidenceEngine:
         """
         available_components = [
             component
-            for component in (image_quality, extraction_confidence, grade_result.confidence.grading_confidence)
+            for component in (
+                image_quality,
+                extraction_confidence,
+                grade_result.confidence.grading_confidence,
+            )
             if component is not None
         ]
         # ! grading_confidence همیشه توسط Grader پر می‌شود، پس این لیست هرگز خالی نیست.
-        final_confidence = sum(available_components) / len(available_components)
+        final_confidence = round(sum(available_components) / len(available_components), 2)
 
         updated_confidence = ConfidenceScore(
             image_quality=image_quality,
@@ -65,21 +77,40 @@ class ConfidenceEngine:
             grading_confidence=grade_result.confidence.grading_confidence,
             final_score=final_confidence,
         )
-        new_status = self._determine_status(final_confidence, grade_result.status)
+        new_status = self._determine_status(
+            final_confidence,
+            grade_result.status,
+            grading_confidence=grade_result.confidence.grading_confidence,
+            extraction_confidence=extraction_confidence,
+            image_quality=image_quality,
+        )
 
         return grade_result.model_copy(
             update={"confidence": updated_confidence, "status": new_status}
         )
 
-    @staticmethod
     def _determine_status(
-        final_confidence: float, current_status: GradingStatus
+        self,
+        final_confidence: float,
+        current_status: GradingStatus,
+        grading_confidence: float | None = None,
+        extraction_confidence: float | None = None,
+        image_quality: float | None = None,
     ) -> GradingStatus:
         # ! اگر معلم قبلاً این نتیجه را دستی override کرده (TEACHER_OVERRIDDEN)،
         # ! ConfidenceEngine هرگز نباید آن تصمیم را بازنویسی کند.
         if current_status == GradingStatus.TEACHER_OVERRIDDEN:
             return current_status
 
-        if final_confidence >= REVIEW_THRESHOLD:
+        # ! اگر هرکدام از مراحل بحرانی (مدل زبانی یا OCR) اطمینان زیر ۵۰ داشته باشد،
+        # ! میانگین‌گیری نباید باعث نهایی‌شدن خودکار بدون بررسی انسانی شود.
+        if grading_confidence is not None and grading_confidence < 50:
+            return GradingStatus.NEEDS_REVIEW
+        if extraction_confidence is not None and extraction_confidence < 50:
+            return GradingStatus.NEEDS_REVIEW
+        if image_quality is not None and image_quality < 40:
+            return GradingStatus.NEEDS_REVIEW
+
+        if final_confidence >= self._review_threshold:
             return GradingStatus.GRADED
         return GradingStatus.NEEDS_REVIEW

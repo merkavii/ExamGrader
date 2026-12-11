@@ -15,8 +15,13 @@ import numpy as np
 
 class ImagePreprocessor:
     def process(self, image: np.ndarray) -> np.ndarray:
-        """? ورودی: تصویر خام BGR. خروجی: تصویر آماده OCR (grayscale)."""
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        """? ورودی: تصویر خام (BGR/BGRA/Grayscale). خروجی: تصویر آماده OCR (grayscale)."""
+        if len(image.shape) == 2:
+            gray = image
+        elif image.shape[2] == 4:
+            gray = cv2.cvtColor(image, cv2.COLOR_BGRA2GRAY)
+        else:
+            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         perspective_corrected = self._correct_perspective(gray)
         deskewed = self._deskew(perspective_corrected)
         denoised = cv2.fastNlMeansDenoising(deskewed, h=10)

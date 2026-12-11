@@ -11,16 +11,21 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from domain.models.grading_result import GradeResult
-from infrastructure.database.mappers import grade_result_from_orm, grade_result_to_orm
-from infrastructure.database.models import GradeResultORM
+from domain.models.grading_result import GradeHistoryEntry, GradeResult
+from infrastructure.database.mappers import (
+    grade_history_from_orm,
+    grade_history_to_orm,
+    grade_result_from_orm,
+    grade_result_to_orm,
+)
+from infrastructure.database.models import GradeHistoryORM, GradeResultORM
 
 
 class SqlGradeResultRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def save(self, grade_result: GradeResult) -> None:
+    def save(self, grade_result: GradeResult, changed_by: str = "system") -> None:
         existing = self._session.scalars(
             select(GradeResultORM).where(
                 GradeResultORM.exam_id == grade_result.exam_id,
@@ -29,9 +34,12 @@ class SqlGradeResultRepository:
             )
         ).first()
 
+        previous_score: float | None = None
+        previous_status: str | None = None
+
         if existing:
-            # ? آپدیت درجا روی رکورد موجود - همان ردیف overwrite می‌شود، نه
-            # ? رکورد جدید. id اصلی (اولین بار که تصحیح شد) حفظ می‌شود.
+            previous_score = existing.score
+            previous_status = existing.status
             existing.score = grade_result.score
             existing.max_score = grade_result.max_score
             existing.reasoning = grade_result.reasoning
@@ -40,9 +48,26 @@ class SqlGradeResultRepository:
             existing.grading_method = grade_result.grading_method.value
             existing.graded_by = grade_result.graded_by
             existing.updated_at = grade_result.updated_at
+            result_id = existing.id
         else:
             self._session.add(grade_result_to_orm(grade_result))
+            result_id = grade_result.id
 
+        history_entry = GradeHistoryEntry(
+            grade_result_id=result_id,
+            exam_id=grade_result.exam_id,
+            student_id=grade_result.student_id,
+            question_id=grade_result.question_id,
+            previous_score=previous_score,
+            new_score=grade_result.score,
+            previous_status=previous_status,
+            new_status=grade_result.status,
+            grading_method=grade_result.grading_method,
+            graded_by=grade_result.graded_by,
+            reasoning=grade_result.reasoning,
+            changed_by=changed_by,
+        )
+        self._session.add(grade_history_to_orm(history_entry))
         self._session.commit()
 
     def get_by_id(self, grade_result_id: str) -> GradeResult | None:
@@ -77,3 +102,20 @@ class SqlGradeResultRepository:
     def list_all(self) -> list[GradeResult]:
         orm_results = self._session.scalars(select(GradeResultORM)).all()
         return [grade_result_from_orm(r) for r in orm_results]
+
+    def list_history(
+        self,
+        exam_id: str | None = None,
+        student_id: str | None = None,
+        grade_result_id: str | None = None,
+    ) -> list[GradeHistoryEntry]:
+        stmt = select(GradeHistoryORM)
+        if exam_id:
+            stmt = stmt.where(GradeHistoryORM.exam_id == exam_id)
+        if student_id:
+            stmt = stmt.where(GradeHistoryORM.student_id == student_id)
+        if grade_result_id:
+            stmt = stmt.where(GradeHistoryORM.grade_result_id == grade_result_id)
+        stmt = stmt.order_by(GradeHistoryORM.created_at.desc())
+        orm_entries = self._session.scalars(stmt).all()
+        return [grade_history_from_orm(e) for e in orm_entries]

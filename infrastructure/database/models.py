@@ -65,6 +65,11 @@ class StudentORM(Base):
 
 class StudentAnswerORM(Base):
     __tablename__ = "student_answers"
+    __table_args__ = (
+        UniqueConstraint(
+            "exam_id", "student_id", "question_id", name="uq_student_answer_triple"
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), nullable=False)
@@ -73,6 +78,9 @@ class StudentAnswerORM(Base):
     answer_content: Mapped[dict] = mapped_column(JSON, nullable=False)
     source: Mapped[str] = mapped_column(String, nullable=False)
     extraction_confidence: Mapped[float | None] = mapped_column(nullable=True)
+    image_quality: Mapped[float | None] = mapped_column(nullable=True)
+    extracted_text: Mapped[str | None] = mapped_column(String, nullable=True)
+    source_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class GradeResultORM(Base):
@@ -101,3 +109,24 @@ class GradeResultORM(Base):
     graded_by: Mapped[str] = mapped_column(String, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class GradeHistoryORM(Base):
+    __tablename__ = "grade_history"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    grade_result_id: Mapped[str] = mapped_column(
+        ForeignKey("grade_results.id"), nullable=False
+    )
+    exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), nullable=False)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), nullable=False)
+    question_id: Mapped[str] = mapped_column(ForeignKey("questions.id"), nullable=False)
+    previous_score: Mapped[float | None] = mapped_column(nullable=True)
+    new_score: Mapped[float] = mapped_column(nullable=False)
+    previous_status: Mapped[str | None] = mapped_column(String, nullable=True)
+    new_status: Mapped[str] = mapped_column(String, nullable=False)
+    grading_method: Mapped[str] = mapped_column(String, nullable=False)
+    graded_by: Mapped[str] = mapped_column(String, nullable=False)
+    reasoning: Mapped[str] = mapped_column(String, nullable=False)
+    changed_by: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

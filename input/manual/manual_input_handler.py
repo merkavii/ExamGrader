@@ -1,19 +1,10 @@
 # * ==============================================================================
 # *                          Manual Input Handler
 # * ==============================================================================
-# ? مسئولیت این ماژول: گرفتن داده‌ای که معلم مستقیماً در فرم تایپ کرده (Request DTO)
-# ? و تبدیل آن به Canonical Schema (Question / StudentAnswer در domain/models).
-# ?
-# ? چرا این لایه جدا از خود Pydantic validation در app/schemas.py است؟
-# ? چون اینجا Normalization هم انجام می‌شود (یکسان‌سازی متن، تبدیل ارقام فارسی)
-# ? - کاری که مسئولیت خود Schema های ورودی نیست.
-#
-# ! این ماژول نباید هیچ کاری با تصویر/OCR داشته باشد - آن مسئولیت
-# ! extraction/image_extractor.py در فازهای بعدی است. Manual Input Handler فقط
-# ! ورودی‌ای را می‌پذیرد که از قبل به‌صورت متن/عدد ساختاریافته از کلاینت آمده.
 
 from domain.models.exam import CorrectAnswer, Question
 from domain.models.student import AnswerContent, StudentAnswer
+from normalization.number_normalizer import normalize_unit
 from normalization.text_normalizer import normalize_text
 
 
@@ -24,6 +15,7 @@ def _normalize_correct_answer(raw: CorrectAnswer) -> CorrectAnswer:
         ),
         text=normalize_text(raw.text) if raw.text else None,
         numeric_value=raw.numeric_value,
+        unit=normalize_unit(raw.unit) if raw.unit else None,
         matching_pairs=raw.matching_pairs,
         essay_reference=(
             normalize_text(raw.essay_reference) if raw.essay_reference else None
@@ -42,13 +34,6 @@ def build_question_from_manual_input(
     options: list[str] | None = None,
     topic: str | None = None,
 ) -> Question:
-    """
-    ? یک Question معتبر از ورودی دستی معلم می‌سازد.
-
-    ! اعتبارسنجی نهایی (مثلاً "چهارگزینه‌ای باید گزینه صحیح داخل options باشد")
-    ! همچنان داخل خود کلاس Question اتفاق می‌افتد - این تابع فقط قبل از آن
-    ! متن را نرمال می‌کند، منطق اعتبارسنجی را تکرار نمی‌کند.
-    """
     normalized_options = (
         [normalize_text(option) for option in options] if options else None
     )
@@ -72,8 +57,11 @@ def build_student_answer_from_manual_input(
     question_id: str,
     answer_content: AnswerContent,
     source,
+    extraction_confidence: float | None = None,
+    image_quality: float | None = None,
+    extracted_text: str | None = None,
+    source_metadata: dict[str, str] | None = None,
 ) -> StudentAnswer:
-    """? یک StudentAnswer معتبر از ورودی دستی (فرم پاسخ‌برگه) می‌سازد."""
     normalized_content = AnswerContent(
         selected_option=(
             normalize_text(answer_content.selected_option)
@@ -82,6 +70,7 @@ def build_student_answer_from_manual_input(
         ),
         text=normalize_text(answer_content.text) if answer_content.text else None,
         numeric_value=answer_content.numeric_value,
+        unit=normalize_unit(answer_content.unit) if answer_content.unit else None,
         matching_pairs=answer_content.matching_pairs,
     )
 
@@ -91,4 +80,8 @@ def build_student_answer_from_manual_input(
         question_id=question_id,
         answer_content=normalized_content,
         source=source,
+        extraction_confidence=extraction_confidence,
+        image_quality=image_quality,
+        extracted_text=extracted_text,
+        source_metadata=source_metadata,
     )

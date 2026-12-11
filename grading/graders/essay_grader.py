@@ -7,6 +7,8 @@
 # ! این کلاس نباید بداند پاسخ از عکس آمده یا دستی (source) و نباید مستقیماً
 # ! از OllamaProvider استفاده کند - فقط از طریق Interface یعنی LLMClient.
 
+import requests
+
 from ai.json_response_parser import parse_json_response
 from ai.llm_client import LLMClient
 from ai.prompts.essay_grading_prompt import build_essay_grading_prompt
@@ -50,10 +52,24 @@ class EssayGrader(BaseGrader):
         try:
             raw_response = self._llm_client.complete(prompt)
             parsed = parse_json_response(raw_response)
-            score = self._sum_criteria_scores(parsed, question.max_score)
-            confidence = float(parsed["confidence"])
-            reasoning = parsed["reasoning"]
-        except (ValueError, KeyError, TypeError, ConnectionError) as error:
+            score = self._sum_criteria_scores(parsed, question.max_score, question.rubric)
+            confidence = max(0.0, min(100.0, float(parsed["confidence"])))
+            reasoning = str(parsed.get("reasoning") or "").strip()
+            if not reasoning:
+                reasoning = "ارزیابی بر اساس معیارهای Rubric انجام شد."
+                confidence = min(confidence, 50.0)
+            # ! جلوگیری از نمره‌دهی قطعی بدون شواهد کافی در توضیح مدل
+            if score > 0 and len(reasoning) < 10:
+                confidence = min(confidence, 60.0)
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            ConnectionError,
+            TimeoutError,
+            OSError,
+            requests.exceptions.RequestException,
+        ) as error:
             # ! هر خطای غیرمنتظره در ارتباط با مدل یا parse کردن پاسخ، نباید
             # ! کل سیستم را crash کند - باید صراحتاً به بازبینی معلم فرستاده شود.
             return build_llm_based_result(
@@ -79,10 +95,23 @@ class EssayGrader(BaseGrader):
         )
 
     @staticmethod
-    def _sum_criteria_scores(parsed_response: dict, max_score: float) -> float:
-        total = sum(
-            float(item["points_awarded"]) for item in parsed_response["criteria_scores"]
+    def _sum_criteria_scores(
+        parsed_response: dict, max_score: float, rubric=None
+    ) -> float:
+        criteria_scores = parsed_response["criteria_scores"]
+        if not isinstance(criteria_scores, list):
+            raise ValueError("criteria_scores must be a list")
+
+        max_by_description = (
+            {c.description.strip(): c.points for c in rubric.criteria} if rubric else {}
         )
+        total = 0.0
+        for item in criteria_scores:
+            awarded = max(0.0, float(item["points_awarded"]))
+            desc = str(item.get("description", "")).strip()
+            if desc in max_by_description:
+                awarded = min(awarded, max_by_description[desc])
+            total += awarded
         # ! دفاعی: حتی اگر مدل اشتباهاً بیشتر از max_score امتیاز داد، اینجا
         # ! محدود می‌شود تا GradeResult validator بعدی خطا ندهد.
-        return min(total, max_score)
+        return max(0.0, min(round(total, 4), max_score))

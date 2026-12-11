@@ -13,6 +13,13 @@ export function useReviewQueue(examId?: string) {
   });
 }
 
+export function useReviewHistory(examId?: string, studentId?: string) {
+  return useQuery({
+    queryKey: ["review-history", examId, studentId],
+    queryFn: () => reviewApi.listHistory(examId, studentId),
+  });
+}
+
 export function useOverrideGradeResult() {
   const queryClient = useQueryClient();
   return useMutation({

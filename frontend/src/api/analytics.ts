@@ -1,13 +1,21 @@
 // * ==============================================================================
-// *                          API: Analytics
+// *                          API: Analytics & Dashboard
 // * ==============================================================================
-// ? منطبق با app/routers/analytics.py - همه محاسبات (میانگین، روند، مقایسه)
-// ! در Backend انجام شده‌اند؛ این فایل فقط همان نتیجه آماده را می‌گیرد.
 
 import { apiRequest } from "./client";
-import type { ClassComparison, ExamClassAnalytics, StudentAnalytics } from "@/types/domain";
+import type {
+  ClassComparison,
+  DashboardSummary,
+  ExamClassAnalytics,
+  ServicesHealth,
+  StudentAnalytics,
+} from "@/types/domain";
 
 export const analyticsApi = {
+  getDashboardSummary: () => apiRequest<DashboardSummary>("/dashboard/summary"),
+
+  getServicesHealth: () => apiRequest<ServicesHealth>("/health/services"),
+
   getExamAnalytics: (examId: string) =>
     apiRequest<ExamClassAnalytics>(`/exams/${examId}/analytics`),
 

@@ -11,11 +11,11 @@
 
 from typing import Protocol
 
-from domain.models.grading_result import GradeResult
+from domain.models.grading_result import GradeHistoryEntry, GradeResult
 
 
 class GradeResultRepository(Protocol):
-    def save(self, grade_result: GradeResult) -> None: ...
+    def save(self, grade_result: GradeResult, changed_by: str = "system") -> None: ...
 
     def get_by_id(self, grade_result_id: str) -> GradeResult | None: ...
 
@@ -28,3 +28,10 @@ class GradeResultRepository(Protocol):
     def get_by_student(self, student_id: str) -> list[GradeResult]: ...
 
     def list_all(self) -> list[GradeResult]: ...
+
+    def list_history(
+        self,
+        exam_id: str | None = None,
+        student_id: str | None = None,
+        grade_result_id: str | None = None,
+    ) -> list[GradeHistoryEntry]: ...

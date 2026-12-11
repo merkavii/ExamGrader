@@ -1,29 +1,40 @@
 // * ==============================================================================
 // *                            ExamDetailPage
 // * ==============================================================================
-// ? Endpoint ها به تفکیک تب:
-// ?   سؤالات   -> GET /exams/{id} (شامل questions تو در تو)
-// ?   برگه‌ها   -> GET /exams/{id}/sheets ، POST /exams/{id}/students/{id}/grade
-// ?   نتایج    -> GET /exams/{id}/results ، POST /exams/{id}/grade
-// ?   تحلیل    -> GET /exams/{id}/analytics
 
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useRef, useState } from "react";
+import type { ChangeEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
+import { Download, FileSpreadsheet, UserPlus } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ApiError } from "@/api/client";
+import { gradingApi } from "@/api/grading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { PageHeader } from "@/components/common/PageHeader";
-import { questionTypeLabel } from "@/components/common/StatusBadges";
+import {
+  GradingMethodBadge,
+  GradingStatusBadge,
+  questionTypeLabel,
+} from "@/components/common/StatusBadges";
 import { useExam } from "@/hooks/useExams";
-import { useSheetStatuses } from "@/hooks/useSheets";
-import { useExamResults, useGradeAllSheets, useGradeSingleSheet } from "@/hooks/useGrading";
+import { useStudents } from "@/hooks/useStudents";
+import { useImportAnswersCsv, useSheetStatuses } from "@/hooks/useSheets";
+import {
+  useExamHistory,
+  useExamProcessingStatus,
+  useExamResults,
+  useGradeAllSheets,
+  useGradeSingleSheet,
+} from "@/hooks/useGrading";
 import { useExamAnalytics } from "@/hooks/useAnalytics";
+import type { Question, SheetProcessingItem } from "@/types/domain";
 
 export function ExamDetailPage() {
   const { examId } = useParams<{ examId: string }>();
@@ -40,9 +51,10 @@ export function ExamDetailPage() {
       <Tabs defaultValue="questions">
         <TabsList>
           <TabsTrigger value="questions">سؤال‌ها</TabsTrigger>
-          <TabsTrigger value="sheets">برگه‌ها</TabsTrigger>
+          <TabsTrigger value="sheets">برگه‌ها و وضعیت پردازش</TabsTrigger>
           <TabsTrigger value="results">نتایج</TabsTrigger>
           <TabsTrigger value="analytics">تحلیل آزمون</TabsTrigger>
+          <TabsTrigger value="history">تاریخچه تصحیح</TabsTrigger>
         </TabsList>
 
         <TabsContent value="questions">
@@ -57,6 +69,9 @@ export function ExamDetailPage() {
         <TabsContent value="analytics">
           <AnalyticsTab examId={examId} />
         </TabsContent>
+        <TabsContent value="history">
+          <HistoryTab examId={examId} questions={exam.questions} />
+        </TabsContent>
       </Tabs>
     </div>
   );
@@ -64,7 +79,7 @@ export function ExamDetailPage() {
 
 // * --------------------------------- تب سؤال‌ها ---------------------------------
 
-function QuestionsTab({ questions }: { questions: import("@/types/domain").Question[] }) {
+function QuestionsTab({ questions }: { questions: Question[] }) {
   if (questions.length === 0) {
     return <EmptyState title="هنوز سؤالی به این آزمون اضافه نشده" />;
   }
@@ -98,46 +113,121 @@ function QuestionsTab({ questions }: { questions: import("@/types/domain").Quest
 // * ---------------------------------- تب برگه‌ها ----------------------------------
 
 function SheetsTab({ examId }: { examId: string }) {
-  const { data: sheets, isLoading, isError, error } = useSheetStatuses(examId);
+  const navigate = useNavigate();
+  const csvInputRef = useRef<HTMLInputElement>(null);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>("");
+
+  const { data: statusData, isLoading, isError, error } = useExamProcessingStatus(examId);
+  const { data: students } = useStudents();
+  const importCsv = useImportAnswersCsv(examId);
+
+  const handleCsvChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    importCsv.mutate(file, {
+      onSuccess: (summary) => {
+        if (summary.skipped_count > 0) {
+          toast.warning(
+            `${summary.imported_count} پاسخ ثبت شد؛ ${summary.skipped_count} مورد خطا داشت`
+          );
+        } else {
+          toast.success(`${summary.imported_count} پاسخ از فایل CSV با موفقیت وارد شد`);
+        }
+      },
+      onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در وارد کردن CSV"),
+    });
+  };
 
   if (isLoading) return <LoadingState />;
   if (isError) return <ErrorState error={error} />;
-  if (!sheets || sheets.length === 0) {
-    return (
-      <EmptyState
-        title="هنوز هیچ دانش‌آموزی برای این آزمون پاسخ ثبت نکرده"
-        description="از صفحه دانش‌آموزان، پاسخ یک دانش‌آموز را برای این آزمون ثبت کنید."
-      />
-    );
-  }
 
   return (
-    <div className="rounded-lg border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>دانش‌آموز</TableHead>
-            <TableHead>وضعیت پاسخ‌ها</TableHead>
-            <TableHead />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {sheets.map((sheet) => (
-            <SheetRow key={sheet.student_id} examId={examId} sheet={sheet} />
-          ))}
-        </TableBody>
-      </Table>
+    <div className="space-y-4">
+      {statusData && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatBox label="برگه‌های ثبت‌شده" value={statusData.submitted_sheets_count} />
+          <StatBox label="برگه‌های تصحیح‌شده" value={statusData.graded_sheets_count} />
+          <StatBox label="پاسخ نیازمند بازبینی" value={statusData.needs_review_count} />
+          <StatBox label="اصلاح‌شده توسط معلم" value={statusData.overridden_count} />
+        </div>
+      )}
+
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
+              <SelectTrigger className="w-56">
+                <SelectValue placeholder="انتخاب دانش‌آموز برای ثبت برگه..." />
+              </SelectTrigger>
+              <SelectContent>
+                {students?.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.full_name} {s.student_code ? `(${s.student_code})` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              disabled={!selectedStudentId}
+              onClick={() => navigate(`/exams/${examId}/students/${selectedStudentId}/answer`)}
+            >
+              <UserPlus className="h-4 w-4" />
+              ورود / آپلود برگه
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={handleCsvChange}
+            />
+            <Button
+              variant="secondary"
+              disabled={importCsv.isPending}
+              onClick={() => csvInputRef.current?.click()}
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              {importCsv.isPending ? "در حال ورود CSV..." : "ایمپورت دسته‌ای CSV"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {(!statusData || statusData.sheets.length === 0) ? (
+        <EmptyState
+          title="هنوز هیچ دانش‌آموزی برای این آزمون پاسخ ثبت نکرده"
+          description="از کادر بالا یک دانش‌آموز انتخاب کنید یا فایل CSV پاسخ‌ها را آپلود نمایید."
+        />
+      ) : (
+        <div className="rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>دانش‌آموز</TableHead>
+                <TableHead>پاسخ‌ها</TableHead>
+                <TableHead>وضعیت پردازش</TableHead>
+                <TableHead>نمره</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {statusData.sheets.map((sheet) => (
+                <SheetRow key={sheet.student_id} examId={examId} sheet={sheet} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }
 
-function SheetRow({
-  examId,
-  sheet,
-}: {
-  examId: string;
-  sheet: import("@/types/domain").SheetStatus;
-}) {
+function SheetRow({ examId, sheet }: { examId: string; sheet: SheetProcessingItem }) {
   const gradeSheet = useGradeSingleSheet(examId, sheet.student_id);
   const isComplete = sheet.answered_questions === sheet.total_questions;
 
@@ -150,18 +240,30 @@ function SheetRow({
 
   return (
     <TableRow>
-      <TableCell className="font-medium">{sheet.student_full_name}</TableCell>
+      <TableCell className="font-medium">
+        {sheet.student_full_name}
+        {sheet.student_code && (
+          <span className="mr-1 text-xs text-muted-foreground">({sheet.student_code})</span>
+        )}
+      </TableCell>
       <TableCell>
         <Badge variant={isComplete ? "success" : "warning"}>
-          {sheet.answered_questions} از {sheet.total_questions} پاسخ ثبت شده
+          {sheet.answered_questions} از {sheet.total_questions}
         </Badge>
+      </TableCell>
+      <TableCell>
+        <GradingStatusBadge status={sheet.overall_status} />
+      </TableCell>
+      <TableCell>
+        {sheet.total_score !== null && sheet.total_score !== undefined
+          ? `${sheet.total_score} / ${sheet.max_total_score}`
+          : "—"}
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" asChild>
             <Link to={`/exams/${examId}/students/${sheet.student_id}/answer`}>ثبت/ویرایش پاسخ</Link>
           </Button>
-          {/* ! غیرفعال هنگام اجرا - جلوگیری از چند بار کلیک (طبق قانون پروژه) */}
           <Button size="sm" onClick={handleGrade} disabled={gradeSheet.isPending}>
             {gradeSheet.isPending ? "در حال تصحیح..." : "تصحیح این برگه"}
           </Button>
@@ -189,8 +291,15 @@ function ResultsTab({ examId }: { examId: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        {/* ! غیرفعال هنگام اجرا - جلوگیری از چند بار کلیک روی «تصحیح همه» */}
+      <div className="flex flex-wrap justify-end gap-2">
+        {results && results.length > 0 && (
+          <Button variant="outline" asChild>
+            <a href={gradingApi.getReportCsvUrl(examId)} download>
+              <Download className="h-4 w-4" />
+              خروجی گزارش CSV
+            </a>
+          </Button>
+        )}
         <Button onClick={handleGradeAll} disabled={gradeAll.isPending}>
           {gradeAll.isPending ? "در حال تصحیح همه برگه‌ها..." : "تصحیح همه برگه‌ها"}
         </Button>
@@ -237,8 +346,6 @@ function ResultRow({
   examId: string;
   summary: import("@/types/domain").ExamScoreSummary;
 }) {
-  // ? نام دانش‌آموز در ExamScoreSummary نیست - از GET /exams/{id}/sheets که قبلاً
-  // ? واکشی شده می‌خوانیم تا درخواست تکراری نزنیم.
   const { data: sheets } = useSheetStatuses(examId);
   const studentName =
     sheets?.find((s) => s.student_id === summary.student_id)?.student_full_name ?? summary.student_id;
@@ -336,6 +443,61 @@ function AnalyticsTab({ examId }: { examId: string }) {
           </CardContent>
         </Card>
       )}
+    </div>
+  );
+}
+
+// * --------------------------------- تب تاریخچه تصحیح ---------------------------------
+
+function HistoryTab({ examId, questions }: { examId: string; questions: Question[] }) {
+  const { data: history, isLoading, isError, error } = useExamHistory(examId);
+  const { data: students } = useStudents();
+
+  if (isLoading) return <LoadingState />;
+  if (isError) return <ErrorState error={error} />;
+  if (!history || history.length === 0) {
+    return <EmptyState title="تاریخچه‌ای ثبت نشده" description="پس از تصحیح برگه‌ها، تغییرات در اینجا ثبت می‌شود." />;
+  }
+
+  const questionMap = new Map(questions.map((q) => [q.id, q.question_text]));
+  const studentMap = new Map(students?.map((s) => [s.id, s.full_name]));
+
+  return (
+    <div className="rounded-lg border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>دانش‌آموز</TableHead>
+            <TableHead>سؤال</TableHead>
+            <TableHead>تغییر نمره</TableHead>
+            <TableHead>منبع</TableHead>
+            <TableHead>دلیل</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {history.map((entry) => (
+            <TableRow key={entry.id}>
+              <TableCell className="font-medium">
+                {studentMap.get(entry.student_id) ?? entry.student_id}
+              </TableCell>
+              <TableCell className="max-w-xs truncate">
+                {questionMap.get(entry.question_id) ?? entry.question_id}
+              </TableCell>
+              <TableCell>
+                {entry.previous_score !== null && entry.previous_score !== undefined
+                  ? `${entry.previous_score} ← ${entry.new_score}`
+                  : String(entry.new_score)}
+              </TableCell>
+              <TableCell>
+                <GradingMethodBadge method={entry.grading_method} />
+              </TableCell>
+              <TableCell className="max-w-sm truncate text-xs text-muted-foreground">
+                {entry.reasoning}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </div>
   );
 }

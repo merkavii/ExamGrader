@@ -68,3 +68,22 @@ class GradeResult(BaseModel):
                 f"score ({self.score}) cannot exceed max_score ({self.max_score})"
             )
         return self
+
+
+class GradeHistoryEntry(BaseModel):
+    """? رکورد تاریخچه تصحیح و تغییرات دستی معلم برای Audit Trail."""
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    grade_result_id: str
+    exam_id: str
+    student_id: str
+    question_id: str
+    previous_score: float | None = None
+    new_score: float
+    previous_status: GradingStatus | None = None
+    new_status: GradingStatus
+    grading_method: GradingMethod
+    graded_by: str = Field(min_length=1)
+    reasoning: str = Field(min_length=1)
+    changed_by: str = Field(default="system", min_length=1)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

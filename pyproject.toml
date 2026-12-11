@@ -15,6 +15,7 @@ dependencies = [
     "pytesseract",
     "pillow",
     "numpy",
+    "pymupdf",
 ]
 
 [project.optional-dependencies]

@@ -37,6 +37,7 @@ class AnswerContent(BaseModel):
     selected_option: str | None = None
     text: str | None = None
     numeric_value: float | None = None
+    unit: str | None = None
     matching_pairs: dict[str, str] | None = None
 
 
@@ -58,3 +59,6 @@ class StudentAnswer(BaseModel):
     # ? فقط وقتی source != MANUAL معنا دارد - میزان اطمینان لایه Extraction
     # ? به این‌که این answer_content درست از روی تصویر/سند خوانده شده است.
     extraction_confidence: float | None = Field(default=None, ge=0, le=100)
+    image_quality: float | None = Field(default=None, ge=0, le=100)
+    extracted_text: str | None = None
+    source_metadata: dict[str, str] | None = None

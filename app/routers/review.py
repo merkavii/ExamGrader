@@ -1,19 +1,19 @@
 # * ==============================================================================
 # *                          Router: Review Queue
 # * ==============================================================================
-# ? این همان چیزی است که در فاز ۴ عمداً به تعویق افتاد: حالا که GradeResult
-# ? واقعاً ذخیره می‌شود، ReviewQueue می‌تواند از طریق API استفاده شود.
 
 from fastapi import APIRouter, HTTPException
 
 from app.dependencies import (
     ExamRepositoryDep,
     GradeResultRepositoryDep,
+    StudentAnswerRepositoryDep,
     StudentRepositoryDep,
 )
 from app.schemas import ReviewQueueItemResponse, TeacherOverrideRequest
 from confidence.review_queue import InvalidOverrideScoreError, ReviewQueue
-from domain.models.grading_result import GradeResult
+from domain.models.grading_result import GradeHistoryEntry, GradeResult
+from domain.models.student import StudentAnswer
 
 router = APIRouter(prefix="/review-queue", tags=["review"])
 
@@ -23,10 +23,9 @@ def list_review_queue(
     grade_result_repository: GradeResultRepositoryDep,
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
+    student_answer_repository: StudentAnswerRepositoryDep,
     exam_id: str | None = None,
 ) -> list[ReviewQueueItemResponse]:
-    # ? اگر exam_id داده شود، فقط همان آزمون فیلتر می‌شود؛ وگرنه صف بازبینی
-    # ? سراسری (همه آزمون‌ها) برمی‌گردد - همان‌طور که در طراحی اولیه پنل خواسته شد.
     all_results = (
         grade_result_repository.get_by_exam(exam_id)
         if exam_id
@@ -36,9 +35,6 @@ def list_review_queue(
     if not needing_review:
         return []
 
-    # ! واکشی دسته‌ای: به‌جای یک Query به‌ازای هر آیتم صف (N+1)، فقط سه Query
-    # ! کلی - یکی برای همه دانش‌آموزان درگیر، یکی برای همه آزمون‌ها، یکی برای
-    # ! همه سؤالات - صرف‌نظر از این‌که صف چند ردیف دارد.
     student_ids = list({result.student_id for result in needing_review})
     exam_ids = list({result.exam_id for result in needing_review})
     question_ids = list({result.question_id for result in needing_review})
@@ -49,25 +45,43 @@ def list_review_queue(
         q.id: q for q in exam_repository.get_questions_by_ids(question_ids)
     }
 
+    answers_by_triple: dict[tuple[str, str, str], StudentAnswer] = {}
+    for eid in exam_ids:
+        for ans in student_answer_repository.get_by_exam(eid):
+            answers_by_triple[(ans.exam_id, ans.student_id, ans.question_id)] = ans
+
     items = []
     for result in needing_review:
         student = students_by_id.get(result.student_id)
         exam = exams_by_id.get(result.exam_id)
         question = questions_by_id.get(result.question_id)
+        student_answer = answers_by_triple.get(
+            (result.exam_id, result.student_id, result.question_id)
+        )
         items.append(
             ReviewQueueItemResponse(
                 grade_result=result,
-                # ! این مقادیر پیش‌فرض ("نامشخص") فقط برای ناسازگاری داده غیرمنتظره
-                # ! هستند (مثلاً رکورد یتیم) - در جریان عادی همیشه پیدا می‌شوند
-                # ! چون Foreign Key ها این ارتباط را تضمین می‌کنند.
                 student_full_name=student.full_name if student else "نامشخص",
                 student_code=student.student_code if student else None,
                 exam_title=exam.title if exam else "نامشخص",
                 question_text=question.question_text if question else "نامشخص",
                 question_topic=question.topic if question else None,
+                question_type=question.question_type if question else None,
+                student_answer=student_answer.answer_content if student_answer else None,
+                extracted_text=student_answer.extracted_text if student_answer else None,
+                correct_answer=question.correct_answer if question else None,
             )
         )
     return items
+
+
+@router.get("/history", response_model=list[GradeHistoryEntry])
+def list_review_history(
+    grade_result_repository: GradeResultRepositoryDep,
+    exam_id: str | None = None,
+    student_id: str | None = None,
+) -> list[GradeHistoryEntry]:
+    return grade_result_repository.list_history(exam_id=exam_id, student_id=student_id)
 
 
 @router.post("/{grade_result_id}/override", response_model=GradeResult)
@@ -75,10 +89,21 @@ def override_grade_result(
     grade_result_id: str,
     request: TeacherOverrideRequest,
     grade_result_repository: GradeResultRepositoryDep,
+    student_answer_repository: StudentAnswerRepositoryDep,
 ) -> GradeResult:
     existing = grade_result_repository.get_by_id(grade_result_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Grade result not found")
+
+    if request.corrected_answer is not None:
+        existing_answer = student_answer_repository.get_by_triple(
+            existing.exam_id, existing.student_id, existing.question_id
+        )
+        if existing_answer:
+            updated_answer = existing_answer.model_copy(
+                update={"answer_content": request.corrected_answer}
+            )
+            student_answer_repository.save(updated_answer)
 
     try:
         overridden = ReviewQueue.apply_teacher_override(
@@ -89,5 +114,5 @@ def override_grade_result(
     except InvalidOverrideScoreError as error:
         raise HTTPException(status_code=422, detail=str(error))
 
-    grade_result_repository.save(overridden)
+    grade_result_repository.save(overridden, changed_by="teacher")
     return overridden

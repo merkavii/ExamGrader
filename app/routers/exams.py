@@ -66,3 +66,11 @@ def list_questions(exam_id: str, exam_repository: ExamRepositoryDep) -> list[Que
     if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
     return exam_repository.list_questions(exam_id)
+
+
+@router.delete("/{exam_id}", status_code=204)
+def delete_exam(exam_id: str, exam_repository: ExamRepositoryDep) -> None:
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    exam_repository.delete(exam_id)

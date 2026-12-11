@@ -42,6 +42,10 @@ export interface StudentCreateRequest {
 export interface StudentAnswerSubmitItem {
   question_id: string;
   answer_content: AnswerContent;
+  extraction_confidence?: number | null;
+  image_quality?: number | null;
+  extracted_text?: string | null;
+  source_metadata?: Record<string, string> | null;
 }
 
 export interface SheetSubmitRequest {
@@ -52,4 +56,5 @@ export interface SheetSubmitRequest {
 export interface TeacherOverrideRequest {
   final_score: number;
   teacher_reasoning: string;
+  corrected_answer?: AnswerContent | null;
 }

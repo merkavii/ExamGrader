@@ -1,22 +1,27 @@
 # * ==============================================================================
 # *                          Router: Sheets
 # * ==============================================================================
-# ? "Sheet" یک مفهوم View-level است: مجموعه پاسخ‌های یک دانش‌آموز مشخص برای
-# ? یک آزمون مشخص. این یک Entity مستقل در Domain نیست - فقط ترکیبی از
-# ? StudentAnswer های موجود برای نمایش راحت‌تر در پنل معلم.
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.dependencies import (
-    AnswerSheetExtractorDep,
+    CSVInputProcessorDep,
     ExamRepositoryDep,
+    ImageInputProcessorDep,
+    PDFInputProcessorDep,
     StudentAnswerRepositoryDep,
     StudentRepositoryDep,
 )
-from app.schemas import SheetStatusResponse, SheetSubmitRequest
+from app.schemas import (
+    CSVImportSummaryResponse,
+    SheetStatusResponse,
+    SheetSubmitRequest,
+)
 from domain.models.student import StudentAnswer
 from extraction.answer_sheet_extractor import AnswerSheetExtractionResult
 from input.manual.manual_input_handler import build_student_answer_from_manual_input
+from input.pdf.pdf_input_processor import PDFExtractionResult
+from input.validation import InputValidationError
 
 router = APIRouter(prefix="/exams/{exam_id}/students/{student_id}/answers", tags=["sheets"])
 
@@ -39,9 +44,6 @@ def submit_sheet(
 
     saved_answers: list[StudentAnswer] = []
     for item in request.answers:
-        # ! پاسخ به سؤالی که به این آزمون تعلق ندارد نباید ثبت شود -
-        # ! این یک اعتبارسنجی سطح API است، نه سطح مدل Domain، چون به
-        # ! context (exam_id) نیاز دارد که StudentAnswer به‌تنهایی آن را ندارد.
         if item.question_id not in valid_question_ids:
             raise HTTPException(
                 status_code=400,
@@ -54,6 +56,10 @@ def submit_sheet(
             question_id=item.question_id,
             answer_content=item.answer_content,
             source=request.source,
+            extraction_confidence=item.extraction_confidence,
+            image_quality=item.image_quality,
+            extracted_text=item.extracted_text,
+            source_metadata=item.source_metadata,
         )
         student_answer_repository.save(answer)
         saved_answers.append(answer)
@@ -67,24 +73,14 @@ async def extract_answers_from_image(
     student_id: str,
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
-    extractor: AnswerSheetExtractorDep,
+    processor: ImageInputProcessorDep,
     image: UploadFile = File(...),
 ) -> AnswerSheetExtractionResult:
-    """
-    ? یک عکس از برگه پاسخ دانش‌آموز می‌گیرد و پیشنهاد پاسخ هر سؤال را برمی‌گرداند.
-
-    ! این endpoint هیچ‌چیز در دیتابیس ذخیره نمی‌کند - فقط "پیشنهاد" است. ثبت
-    ! نهایی همچنان از طریق POST .../answers (همین روتر، بالاتر) با
-    ! source="image" انجام می‌شود؛ معلم باید قبل از آن نتیجه را در Frontend
-    ! ببیند و در صورت نیاز اصلاح کند - طبق قانون همیشگی این پروژه.
-    """
     if not exam_repository.get_by_id(exam_id):
         raise HTTPException(status_code=404, detail="Exam not found")
-    if not student_repository.get_by_id(student_id):
+    student = student_repository.get_by_id(student_id)
+    if not student:
         raise HTTPException(status_code=404, detail="Student not found")
-
-    if not image.content_type or not image.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="Uploaded file must be an image")
 
     questions = exam_repository.list_questions(exam_id)
     if not questions:
@@ -93,7 +89,52 @@ async def extract_answers_from_image(
         )
 
     image_bytes = await image.read()
-    return extractor.extract(image_bytes, questions)
+    try:
+        extraction, _ = processor.process(
+            image_bytes=image_bytes,
+            questions=questions,
+            content_type=image.content_type,
+            filename=image.filename,
+            student=student,
+        )
+        return extraction
+    except InputValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@router.post("/extract-from-pdf", response_model=PDFExtractionResult)
+async def extract_answers_from_pdf(
+    exam_id: str,
+    student_id: str,
+    exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
+    processor: PDFInputProcessorDep,
+    pdf: UploadFile = File(...),
+) -> PDFExtractionResult:
+    if not exam_repository.get_by_id(exam_id):
+        raise HTTPException(status_code=404, detail="Exam not found")
+    student = student_repository.get_by_id(student_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    questions = exam_repository.list_questions(exam_id)
+    if not questions:
+        raise HTTPException(
+            status_code=400, detail="Exam has no questions to extract answers for"
+        )
+
+    pdf_bytes = await pdf.read()
+    try:
+        pdf_result, _ = processor.process(
+            pdf_bytes=pdf_bytes,
+            questions=questions,
+            content_type=pdf.content_type,
+            filename=pdf.filename,
+            student=student,
+        )
+        return pdf_result
+    except InputValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error))
 
 
 @router.get("", response_model=list[StudentAnswer])
@@ -105,18 +146,16 @@ def get_sheet(
     return student_answer_repository.get_by_student_and_exam(student_id, exam_id)
 
 
-sheet_status_router = APIRouter(prefix="/exams/{exam_id}/sheets", tags=["sheets"])
+sheet_status_router = APIRouter(prefix="/exams/{exam_id}", tags=["sheets"])
 
 
-@sheet_status_router.get("", response_model=list[SheetStatusResponse])
+@sheet_status_router.get("/sheets", response_model=list[SheetStatusResponse])
 def list_sheet_statuses(
     exam_id: str,
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
 ) -> list[SheetStatusResponse]:
-    # ? این endpoint دقیقاً همان چیزی است که تب "Sheets" در پنل معلم نمایش می‌دهد:
-    # ? لیست دانش‌آموزانی که برای این آزمون پاسخ ثبت کرده‌اند + میزان پیشرفت.
     if not exam_repository.get_by_id(exam_id):
         raise HTTPException(status_code=404, detail="Exam not found")
 
@@ -127,11 +166,15 @@ def list_sheet_statuses(
     for answer in all_answers:
         answered_by_student.setdefault(answer.student_id, set()).add(answer.question_id)
 
+    students_by_id = {
+        s.id: s for s in student_repository.get_many_by_ids(list(answered_by_student.keys()))
+    }
+
     statuses = []
     for student_id, question_ids in answered_by_student.items():
-        student = student_repository.get_by_id(student_id)
+        student = students_by_id.get(student_id)
         if not student:
-            continue  # ! داده ناسازگار - نباید رخ دهد، ولی صامت رد نمی‌کنیم بدون بررسی
+            continue
         statuses.append(
             SheetStatusResponse(
                 student_id=student.id,
@@ -141,3 +184,45 @@ def list_sheet_statuses(
             )
         )
     return statuses
+
+
+@sheet_status_router.post("/import-csv", response_model=CSVImportSummaryResponse)
+async def import_answers_from_csv(
+    exam_id: str,
+    exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
+    student_answer_repository: StudentAnswerRepositoryDep,
+    processor: CSVInputProcessorDep,
+    file: UploadFile = File(...),
+) -> CSVImportSummaryResponse:
+    if not exam_repository.get_by_id(exam_id):
+        raise HTTPException(status_code=404, detail="Exam not found")
+
+    questions = exam_repository.list_questions(exam_id)
+    if not questions:
+        raise HTTPException(
+            status_code=400, detail="Exam has no questions to import answers for"
+        )
+
+    students = student_repository.list_all()
+    csv_bytes = await file.read()
+    try:
+        result = processor.process(
+            csv_bytes=csv_bytes,
+            questions=questions,
+            students=students,
+            content_type=file.content_type,
+            filename=file.filename,
+        )
+    except InputValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    for record in result.records:
+        student_answer_repository.save(record.to_student_answer())
+
+    return CSVImportSummaryResponse(
+        total_rows=result.total_rows,
+        imported_count=result.imported_count,
+        skipped_count=result.skipped_count,
+        errors=[err.model_dump() for err in result.errors],
+    )

@@ -1,19 +1,6 @@
 # * ==============================================================================
 # *                          AnswerSheetExtractor
 # * ==============================================================================
-# ? هماهنگ‌کننده کل مسیر: تصویر خام -> بررسی کیفیت -> پیش‌پردازش -> OCR ->
-# ? نگاشت هر خط به یک سؤال (بر اساس ترتیب) -> AnswerContent پیشنهادی.
-#
-# ! این کلاس هرگز چیزی را در دیتابیس ذخیره نمی‌کند و GradeResult نمی‌سازد -
-# ! فقط "پیشنهاد" تولید می‌کند که معلم باید قبل از ثبت نهایی ببیند/ویرایش کند
-# ! (دقیقاً طبق قانون اولیه پروژه: "معلم باید بتواند اطلاعات استخراج‌شده را
-# ! قبل از ذخیره بررسی و ویرایش کند").
-#
-# ! محدودیت شناخته‌شده و عمدی این فاز: نگاشت هر خط استخراج‌شده به سؤال متناظر
-# ! صرفاً بر اساس ترتیب (خط N -> سؤال N-ام) انجام می‌شود، نه تحلیل چیدمان
-# ! واقعی صفحه. تحلیل چیدمان (layout understanding) پیچیدگی قابل‌توجهی دارد و
-# ! عمداً به فاز بعدی موکول شده - همان اصل "تا جای ممکن از روش قطعی استفاده
-# ! کن" که از ابتدای پروژه دنبال شده است.
 
 import re
 
@@ -25,35 +12,66 @@ from domain.models.exam import Question
 from domain.models.student import AnswerContent
 from extraction.image_quality.preprocessing_pipeline import ImagePreprocessor
 from extraction.image_quality.quality_checker import ImageQualityChecker
-from normalization.number_normalizer import parse_number
-from normalization.text_normalizer import normalize_text
-from ocr.ocr_client import OCRClient
+from input.validation import InputValidationError, validate_file_size
+from normalization.number_normalizer import (
+    normalize_numeric_string,
+    parse_number_and_unit,
+)
+from normalization.text_normalizer import normalize_for_comparison, normalize_text
+from ocr.ocr_client import OCRClient, OCRLine
 
-# ? اگر متن استخراج‌شده به‌درستی برای نوع سؤال قابل تفسیر نباشد (مثلاً عدد
-# ? نامعتبر، یا گزینه‌ای که با هیچ‌کدام از options مطابقت ندارد)، حتی اگر خود
-# ? OCR به متنش مطمئن بود، اطمینان نهایی این پاسخ به این سقف پایین محدود می‌شود
-# ? - چون داشتن متن واضحِ نامربوط، بهتر از نداشتن متن نیست.
 UNPARSEABLE_CONFIDENCE_CAP = 30.0
 
-# ? الگوی پیشوندهایی مثل "Q1:"، "سؤال ۲-" که دانش‌آموزان معمولاً قبل از پاسخ
-# ? می‌نویسند - قبل از تفسیر پاسخ حذف می‌شوند تا در تشخیص گزینه/عدد اختلال ایجاد نکنند.
+# ? الگوی تشخیص شماره سؤال در ابتدای خط (مثل "Q1:", "سؤال ۲-", "1) ", "۲. ")
+# ! نکته مهم: عدد اعشاری مثل "9.81" یا "۹.۸۱" نباید به‌عنوان پیشوند "9." حذف شود!
+_NUMBERED_LINE_RE = re.compile(
+    r"^\s*(?:(?:[Qq]|سؤال|سوال)\s*([0-9۰-۹٠-٩]+)\s*[:\.\-\)]\s*|([0-9۰-۹٠-٩]+)\s*(?:[:\-\)]|\.(?=\s))\s*)(.*)$"
+)
 _QUESTION_PREFIX_PATTERN = re.compile(
-    r"^\s*(?:[Qq]\s*\d+|سؤال\s*\d+|سوال\s*\d+)\s*[:\.\-\)]\s*"
+    r"^\s*(?:(?:[Qq]|سؤال|سوال)\s*[0-9۰-۹٠-٩]+\s*[:\.\-\)]\s*|[0-9۰-۹٠-٩]+\s*(?:[:\-\)]|\.(?=\s))\s*)"
 )
 
 _TRUE_FALSE_MAP = {
-    "true": "true", "false": "false",
-    "درست": "true", "غلط": "false", "صحیح": "true", "نادرست": "false",
+    "true": "true",
+    "t": "true",
+    "yes": "true",
+    "1": "true",
+    "درست": "true",
+    "صحیح": "true",
+    "بله": "true",
+    "آری": "true",
+    "false": "false",
+    "f": "false",
+    "no": "false",
+    "0": "false",
+    "غلط": "false",
+    "نادرست": "false",
+    "خیر": "false",
+    "نه": "false",
 }
+
+_OPTION_INDEX_LABELS: list[tuple[str, ...]] = [
+    ("a", "1", "۱", "الف"),
+    ("b", "2", "۲", "ب"),
+    ("c", "3", "۳", "ج", "پ"),
+    ("d", "4", "۴", "د", "ت"),
+    ("e", "5", "۵", "ه"),
+    ("f", "6", "۶", "و"),
+]
+
+
+class InvalidImageError(InputValidationError):
+    """Raised when image bytes cannot be decoded into a valid image."""
 
 
 class ExtractedAnswer(BaseModel):
     """? یک پیشنهاد استخراج‌شده برای یک سؤال مشخص - فقط برای نمایش/بررسی معلم."""
 
     question_id: str
-    raw_text: str  # ? دقیقاً همان چیزی که OCR خوانده - برای شفافیت به معلم نشان داده می‌شود
+    raw_text: str
     suggested_answer: AnswerContent
-    extraction_confidence: float  # ? ۰ تا ۱۰۰ - ترکیب اطمینان OCR و موفقیت تفسیر
+    extraction_confidence: float
+    image_quality: float | None = None
 
 
 class AnswerSheetExtractionResult(BaseModel):
@@ -71,36 +89,95 @@ class AnswerSheetExtractor:
     def extract(
         self, image_bytes: bytes, questions: list[Question]
     ) -> AnswerSheetExtractionResult:
+        validate_file_size(image_bytes)
         raw_array = np.frombuffer(image_bytes, dtype=np.uint8)
         image = cv2.imdecode(raw_array, cv2.IMREAD_COLOR)
+        if image is None or image.size == 0:
+            raise InvalidImageError("فایل تصویر خراب است یا فرمت آن قابل خواندن نیست.")
 
         quality_report = self._quality_checker.check(image)
-
-        # ! حتی با کیفیت پایین، ادامه می‌دهیم (رد نمی‌کنیم) - ولی quality_score
-        # ! پایین در نهایت روی extraction_confidence هر پاسخ اثر می‌گذارد تا
-        # ! معلم متوجه شود این پیشنهادها چندان قابل‌اعتماد نیستند. تصمیم قطعی
-        # ! رد/قبول با معلم است، نه سیستم.
         processed_image = self._preprocessor.process(image)
         encoded_success, encoded_image = cv2.imencode(".png", processed_image)
-        ocr_result = self._ocr_client.extract_text(encoded_image.tobytes())
+        if not encoded_success:
+            raise InvalidImageError("خطا در آماده‌سازی تصویر برای OCR.")
 
+        ocr_result = self._ocr_client.extract_text(encoded_image.tobytes())
+        return self.map_lines_to_questions(
+            lines=ocr_result.lines,
+            questions=questions,
+            image_quality_score=quality_report.quality_score,
+            quality_issues=quality_report.issues,
+        )
+
+    def map_lines_to_questions(
+        self,
+        lines: list[OCRLine],
+        questions: list[Question],
+        image_quality_score: float,
+        quality_issues: list[str] | None = None,
+    ) -> AnswerSheetExtractionResult:
+        aligned = self._align_lines_to_questions(lines, len(questions))
         extracted_answers = [
             self._build_extracted_answer(
                 question=question,
-                line_text=ocr_result.lines[index].text if index < len(ocr_result.lines) else "",
-                line_confidence=(
-                    ocr_result.lines[index].confidence if index < len(ocr_result.lines) else 0.0
-                ),
-                image_quality_score=quality_report.quality_score,
+                line_text=aligned[index][0],
+                line_confidence=aligned[index][1],
+                image_quality_score=image_quality_score,
             )
             for index, question in enumerate(questions)
         ]
-
         return AnswerSheetExtractionResult(
-            image_quality_score=quality_report.quality_score,
-            quality_issues=quality_report.issues,
+            image_quality_score=image_quality_score,
+            quality_issues=quality_issues or [],
             extracted_answers=extracted_answers,
         )
+
+    @staticmethod
+    def _align_lines_to_questions(
+        lines: list[OCRLine], question_count: int
+    ) -> list[tuple[str, float]]:
+        """Map numbered lines (e.g. Q2: ...) to explicit slots, otherwise sequential."""
+        if question_count == 0:
+            return []
+
+        parsed_numbers: list[tuple[int | None, OCRLine]] = []
+        has_explicit_numbers = False
+        for line in lines:
+            match = _NUMBERED_LINE_RE.match(line.text)
+            if match:
+                raw_num = match.group(1) or match.group(2)
+                q_num = int(normalize_numeric_string(raw_num))
+                if 1 <= q_num <= question_count:
+                    has_explicit_numbers = True
+                    parsed_numbers.append((q_num - 1, line))
+                    continue
+            parsed_numbers.append((None, line))
+
+        if not has_explicit_numbers:
+            return [
+                (lines[i].text, lines[i].confidence) if i < len(lines) else ("", 0.0)
+                for i in range(question_count)
+            ]
+
+        buckets: list[list[OCRLine]] = [[] for _ in range(question_count)]
+        current_slot: int | None = None
+        for slot, line in parsed_numbers:
+            if slot is not None:
+                current_slot = slot
+                buckets[slot].append(line)
+            elif current_slot is not None:
+                # ? خط ادامه پاسخ برای همان سؤال شماره‌دار قبلی (مفید برای تشریحی چندخطی)
+                buckets[current_slot].append(line)
+
+        aligned: list[tuple[str, float]] = []
+        for bucket in buckets:
+            if not bucket:
+                aligned.append(("", 0.0))
+            else:
+                merged_text = " ".join(item.text.strip() for item in bucket if item.text.strip())
+                avg_conf = sum(item.confidence for item in bucket) / len(bucket)
+                aligned.append((merged_text, avg_conf))
+        return aligned
 
     def _build_extracted_answer(
         self,
@@ -116,8 +193,6 @@ class AnswerSheetExtractor:
             question, normalized_text
         )
 
-        # ? اطمینان نهایی: میانگین کیفیت تصویر و اطمینان OCR همین خط، مگر
-        # ? این‌که تفسیر شکست خورده باشد که در آن صورت به سقف پایین محدود می‌شود.
         combined_confidence = (image_quality_score + line_confidence) / 2
         final_confidence = (
             combined_confidence
@@ -130,6 +205,7 @@ class AnswerSheetExtractor:
             raw_text=line_text,
             suggested_answer=answer_content,
             extraction_confidence=round(final_confidence, 2),
+            image_quality=round(image_quality_score, 2),
         )
 
     @staticmethod
@@ -141,26 +217,31 @@ class AnswerSheetExtractor:
 
         match question.question_type:
             case "multiple_choice":
-                for option in question.options or []:
-                    if normalize_text(option) == text:
+                comp = normalize_for_comparison(text)
+                options = question.options or []
+                for option in options:
+                    if normalize_for_comparison(option) == comp:
+                        return AnswerContent(selected_option=option), True
+                # ? پشتیبانی از انتخاب گزینه با حرف یا عدد (A, B, ۱, ۲, الف, ب, ...)
+                for idx, option in enumerate(options):
+                    if idx < len(_OPTION_INDEX_LABELS) and comp in _OPTION_INDEX_LABELS[idx]:
                         return AnswerContent(selected_option=option), True
                 return AnswerContent(), False
 
             case "true_false":
-                mapped = _TRUE_FALSE_MAP.get(text.lower())
+                mapped = _TRUE_FALSE_MAP.get(normalize_for_comparison(text))
                 if mapped:
                     return AnswerContent(selected_option=mapped), True
                 return AnswerContent(), False
 
             case "numeric":
                 try:
-                    return AnswerContent(numeric_value=parse_number(text)), True
+                    value, unit = parse_number_and_unit(text)
+                    return AnswerContent(numeric_value=value, unit=unit), True
                 except ValueError:
                     return AnswerContent(), False
 
             case "short_answer" | "fill_in_blank" | "essay":
-                # ? برای پاسخ متنی، هر چیزی که OCR خوانده «قابل تفسیر» است -
-                # ? درست/غلط بودنش کار Grader است، نه این لایه.
                 return AnswerContent(text=text), True
 
             case _:

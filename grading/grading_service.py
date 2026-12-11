@@ -92,10 +92,11 @@ class GradingService:
             ) or _build_empty_answer(exam_id, student_id, question)
 
             raw_result = self._orchestrator.grade_question(question, student_answer)
-            # ? در این فاز هنوز image_quality/extraction_confidence نداریم
-            # ? (Extraction Layer بعد از MVP می‌آید) - ConfidenceEngine با همان
-            # ? یک منبع (grading_confidence) هم درست کار می‌کند.
-            final_result = self._confidence_engine.evaluate(raw_result)
+            final_result = self._confidence_engine.evaluate(
+                raw_result,
+                image_quality=student_answer.image_quality,
+                extraction_confidence=student_answer.extraction_confidence,
+            )
 
             self._grade_result_repository.save(final_result)
             results.append(final_result)

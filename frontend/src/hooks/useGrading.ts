@@ -1,9 +1,6 @@
 // * ==============================================================================
 // *                          Hooks: Grading
 // * ==============================================================================
-// ? هوک‌های تصحیح (POST) با هوک‌های مشاهده نتیجه (GET، بدون تصحیح مجدد) عمداً
-// ? جدا هستند - همان تفکیک معماری‌ای که در Backend بین grade_single_sheet و
-// ? get_student_results وجود دارد.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gradingApi } from "@/api/grading";
@@ -18,7 +15,10 @@ export function useGradeSingleSheet(examId: string, studentId: string) {
       });
       queryClient.invalidateQueries({ queryKey: ["exams", examId, "results"] });
       queryClient.invalidateQueries({ queryKey: ["exams", examId, "sheets"] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "processing-status"] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "history"] });
       queryClient.invalidateQueries({ queryKey: ["review-queue"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       queryClient.invalidateQueries({ queryKey: ["exams", examId, "analytics"] });
     },
   });
@@ -31,7 +31,10 @@ export function useGradeAllSheets(examId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exams", examId, "results"] });
       queryClient.invalidateQueries({ queryKey: ["exams", examId, "sheets"] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "processing-status"] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "history"] });
       queryClient.invalidateQueries({ queryKey: ["review-queue"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       queryClient.invalidateQueries({ queryKey: ["exams", examId, "analytics"] });
     },
   });
@@ -49,6 +52,22 @@ export function useExamResults(examId: string | undefined) {
   return useQuery({
     queryKey: ["exams", examId, "results"],
     queryFn: () => gradingApi.getExamResults(examId!),
+    enabled: !!examId,
+  });
+}
+
+export function useExamProcessingStatus(examId: string | undefined) {
+  return useQuery({
+    queryKey: ["exams", examId, "processing-status"],
+    queryFn: () => gradingApi.getProcessingStatus(examId!),
+    enabled: !!examId,
+  });
+}
+
+export function useExamHistory(examId: string | undefined) {
+  return useQuery({
+    queryKey: ["exams", examId, "history"],
+    queryFn: () => gradingApi.getHistory(examId!),
     enabled: !!examId,
   });
 }
