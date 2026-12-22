@@ -2,7 +2,7 @@
 # *                  SqlStudentRepository (Implementation)
 # * ==============================================================================
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from domain.models.student import Student, StudentAnswer
@@ -12,7 +12,16 @@ from infrastructure.database.mappers import (
     student_from_orm,
     student_to_orm,
 )
-from infrastructure.database.models import ClassMembershipORM, StudentAnswerORM, StudentORM
+from infrastructure.database.models import (
+    ClassMembershipORM,
+    ConnectionORM,
+    ExamAttemptORM,
+    GradeHistoryORM,
+    GradeResultORM,
+    SchoolClassORM,
+    StudentAnswerORM,
+    StudentORM,
+)
 
 
 class SqlStudentRepository:
@@ -47,6 +56,57 @@ class SqlStudentRepository:
             select(StudentORM).where(StudentORM.id.in_(student_ids))
         ).all()
         return [student_from_orm(s) for s in orm_students]
+
+    def delete(self, student_id: str, teacher_id: str | None = None) -> bool:
+        orm_student = self._session.get(StudentORM, student_id)
+        if not orm_student:
+            return False
+
+        # ? اگر دانش‌آموز اکانت ثبت‌شده دارد و معلم او را حذف می‌کند، فقط از کلاس‌ها
+        # ? و لیست ارتباطات همین معلم جدا می‌شود تا حساب کاربری و تاریخچه او محفوظ بماند.
+        if orm_student.user_id is not None and teacher_id is not None:
+            teacher_class_ids = list(
+                self._session.scalars(
+                    select(SchoolClassORM.id).where(
+                        SchoolClassORM.owner_teacher_id == teacher_id
+                    )
+                ).all()
+            )
+            if teacher_class_ids:
+                self._session.execute(
+                    delete(ClassMembershipORM).where(
+                        ClassMembershipORM.student_id == student_id,
+                        ClassMembershipORM.class_id.in_(teacher_class_ids),
+                    )
+                )
+            self._session.execute(
+                delete(ConnectionORM).where(
+                    ConnectionORM.teacher_id == teacher_id,
+                    ConnectionORM.student_id == orm_student.user_id,
+                )
+            )
+            self._session.commit()
+            return True
+
+        # ? برای دانش‌آموزان دستی (بدون اکانت کاربری)، تمام رکوردهای وابسته پاک می‌شوند.
+        self._session.execute(
+            delete(GradeHistoryORM).where(GradeHistoryORM.student_id == student_id)
+        )
+        self._session.execute(
+            delete(GradeResultORM).where(GradeResultORM.student_id == student_id)
+        )
+        self._session.execute(
+            delete(StudentAnswerORM).where(StudentAnswerORM.student_id == student_id)
+        )
+        self._session.execute(
+            delete(ExamAttemptORM).where(ExamAttemptORM.student_id == student_id)
+        )
+        self._session.execute(
+            delete(ClassMembershipORM).where(ClassMembershipORM.student_id == student_id)
+        )
+        self._session.delete(orm_student)
+        self._session.commit()
+        return True
 
     def list_by_class(self, class_id: str) -> list[Student]:
         member_ids = set(
@@ -97,6 +157,57 @@ class SqlStudentRepository:
             select(StudentORM).where(StudentORM.id.in_(student_ids))
         ).all()
         return [student_from_orm(s) for s in orm_students]
+
+    def delete(self, student_id: str, teacher_id: str | None = None) -> bool:
+        orm_student = self._session.get(StudentORM, student_id)
+        if not orm_student:
+            return False
+
+        # ? اگر دانش‌آموز اکانت ثبت‌شده دارد و معلم او را حذف می‌کند، فقط از کلاس‌ها
+        # ? و لیست ارتباطات همین معلم جدا می‌شود تا حساب کاربری و تاریخچه او محفوظ بماند.
+        if orm_student.user_id is not None and teacher_id is not None:
+            teacher_class_ids = list(
+                self._session.scalars(
+                    select(SchoolClassORM.id).where(
+                        SchoolClassORM.owner_teacher_id == teacher_id
+                    )
+                ).all()
+            )
+            if teacher_class_ids:
+                self._session.execute(
+                    delete(ClassMembershipORM).where(
+                        ClassMembershipORM.student_id == student_id,
+                        ClassMembershipORM.class_id.in_(teacher_class_ids),
+                    )
+                )
+            self._session.execute(
+                delete(ConnectionORM).where(
+                    ConnectionORM.teacher_id == teacher_id,
+                    ConnectionORM.student_id == orm_student.user_id,
+                )
+            )
+            self._session.commit()
+            return True
+
+        # ? برای دانش‌آموزان دستی (بدون اکانت کاربری)، تمام رکوردهای وابسته پاک می‌شوند.
+        self._session.execute(
+            delete(GradeHistoryORM).where(GradeHistoryORM.student_id == student_id)
+        )
+        self._session.execute(
+            delete(GradeResultORM).where(GradeResultORM.student_id == student_id)
+        )
+        self._session.execute(
+            delete(StudentAnswerORM).where(StudentAnswerORM.student_id == student_id)
+        )
+        self._session.execute(
+            delete(ExamAttemptORM).where(ExamAttemptORM.student_id == student_id)
+        )
+        self._session.execute(
+            delete(ClassMembershipORM).where(ClassMembershipORM.student_id == student_id)
+        )
+        self._session.delete(orm_student)
+        self._session.commit()
+        return True
 
 
 class SqlStudentAnswerRepository:

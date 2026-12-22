@@ -1,0 +1,381 @@
+// * ==============================================================================
+// *                       TeacherSubscriptionPage (UI Only)
+// * ==============================================================================
+
+import { useState } from "react";
+import { Check, Crown, Sparkles } from "lucide-react";
+import { PageHeader } from "@/components/common/PageHeader";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useAuth } from "@/contexts/AuthContext";
+import { cn } from "@/lib/utils";
+
+type PlanId = "free" | "pro" | "school";
+type BillingCycle = "monthly" | "yearly";
+
+interface SubscriptionPlan {
+  id: PlanId;
+  name: string;
+  subtitle: string;
+  monthlyPriceLabel: string;
+  yearlyPriceLabel: string;
+  badge?: string;
+  featured?: boolean;
+  ctaLabel: string;
+  features: string[];
+}
+
+const PLANS: SubscriptionPlan[] = [
+  {
+    id: "free",
+    name: "پایه (رایگان)",
+    subtitle: "مناسب برای شروع و آزمایش سامانه با یک کلاس کوچک",
+    monthlyPriceLabel: "رایگان",
+    yearlyPriceLabel: "رایگان",
+    ctaLabel: "انتخاب پلن پایه",
+    features: [
+      "ساخت تا ۲ کلاس و ۲۰ دانش‌آموز متصل",
+      "حداکثر ۳ آزمون فعال همزمان",
+      "تصحیح خودکار سؤالات تستی، صحیح/غلط و عددی",
+      "برگزاری آزمون آنلاین با لینک یکتا، رمز و تایمر",
+      "نمایش کارنامه و تاریخچه برای دانش‌آموزان",
+    ],
+  },
+  {
+    id: "pro",
+    name: "حرفه‌ای (Pro)",
+    subtitle: "پیشنهادی برای دبیران فعال، معلمان خصوصی و کلاس‌های پرتعداد",
+    monthlyPriceLabel: "۲۹۰٬۰۰۰ تومان / ماه",
+    yearlyPriceLabel: "۲۳۲٬۰۰۰ تومان / ماه",
+    badge: "پیشنهادی",
+    featured: true,
+    ctaLabel: "ارتقا به پلن حرفه‌ای",
+    features: [
+      "ساخت تا ۱۰ کلاس و ۱۵۰ دانش‌آموز متصل",
+      "آزمون نامحدود + اختصاص به کلاس خاص",
+      "تصحیح تشریحی و پاسخ کوتاه با هوش مصنوعی و Rubric",
+      "استخراج پاسخ از عکس، PDF و فایل CSV با OCR",
+      "صف بازبینی انسانی موارد مشکوک + تاریخچه تغییرات",
+      "خروجی چاپی A4 (PDF/ZIP) + نمودار تحلیل و گزارش CSV",
+    ],
+  },
+  {
+    id: "school",
+    name: "مدرسه و آموزشگاه",
+    subtitle: "مناسب مدارس، آموزشگاه‌ها و دبیران با ظرفیت بسیار بالا",
+    monthlyPriceLabel: "۷۹۰٬۰۰۰ تومان / ماه",
+    yearlyPriceLabel: "۶۳۲٬۰۰۰ تومان / ماه",
+    ctaLabel: "انتخاب پلن سازمانی",
+    features: [
+      "کلاس و دانش‌آموز متصل نامحدود",
+      "پردازش دسته‌ای برگه‌ها و سهمیه نامحدود AI / OCR",
+      "آرشیو کامل آزمون‌ها و تحلیل مقایسه‌ای کلاس‌ها",
+      "افزودن تصویر با ابعاد و جایگاه دلخواه در سؤالات",
+      "اولویت بالا در صف پردازش و تنظیمات اختصاصی",
+    ],
+  },
+];
+
+const CONFETTI_PIECES = [
+  { left: "6%", delay: "0ms", duration: "2300ms", color: "hsl(189 92% 58%)" },
+  { left: "13%", delay: "220ms", duration: "2600ms", color: "hsl(234 75% 65%)" },
+  { left: "20%", delay: "120ms", duration: "2400ms", color: "hsl(162 72% 45%)" },
+  { left: "28%", delay: "380ms", duration: "2100ms", color: "hsl(38 92% 55%)" },
+  { left: "36%", delay: "180ms", duration: "2700ms", color: "hsl(189 92% 58%)" },
+  { left: "44%", delay: "90ms", duration: "2250ms", color: "hsl(210 90% 62%)" },
+  { left: "52%", delay: "310ms", duration: "2550ms", color: "hsl(162 72% 45%)" },
+  { left: "60%", delay: "60ms", duration: "2350ms", color: "hsl(38 92% 55%)" },
+  { left: "68%", delay: "260ms", duration: "2650ms", color: "hsl(189 92% 58%)" },
+  { left: "76%", delay: "150ms", duration: "2200ms", color: "hsl(234 75% 65%)" },
+  { left: "84%", delay: "340ms", duration: "2500ms", color: "hsl(162 72% 45%)" },
+  { left: "92%", delay: "200ms", duration: "2400ms", color: "hsl(189 92% 58%)" },
+];
+
+function loadSavedPlan(userId?: string): PlanId {
+  try {
+    const raw = localStorage.getItem(`exam_grader_teacher_plan_${userId ?? "default"}`);
+    if (raw === "free" || raw === "pro" || raw === "school") return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return "free";
+}
+
+export function TeacherSubscriptionPage() {
+  const { user } = useAuth();
+  const [billing, setBilling] = useState<BillingCycle>("monthly");
+  const [activePlanId, setActivePlanId] = useState<PlanId>(() => loadSavedPlan(user?.id));
+  const [celebratingPlan, setCelebratingPlan] = useState<SubscriptionPlan | null>(null);
+
+  const activePlan = PLANS.find((p) => p.id === activePlanId) ?? PLANS[0];
+
+  function handleSelectPlan(plan: SubscriptionPlan) {
+    setActivePlanId(plan.id);
+    try {
+      localStorage.setItem(`exam_grader_teacher_plan_${user?.id ?? "default"}`, plan.id);
+    } catch {
+      // ignore storage errors
+    }
+    setCelebratingPlan(plan);
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="اشتراک و ارتقای پنل معلم"
+        description="پیش‌نمایش رابط کاربری پلن‌های اشتراک سامانه — مناسب برای مدیریت کلاس‌ها، OCR و تصحیح هوشمند تشریحی"
+        actions={
+          <Badge variant="outline" className="gap-1.5 px-3 py-1.5">
+            <Crown className="h-4 w-4 text-sky-500" />
+            پیش‌نمایش UI (بدون نیاز به پرداخت واقعی)
+          </Badge>
+        }
+      />
+
+      {/* وضعیت اشتراک فعلی + انتخاب دوره ماهانه/سالانه */}
+      <Card className="bg-muted/30">
+        <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold">پلن فعال فعلی شما:</span>
+              <Badge variant={activePlan.id === "free" ? "secondary" : "default"}>
+                {activePlan.name}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">{activePlan.subtitle}</p>
+          </div>
+
+          <div className="flex items-center gap-1 rounded-lg border bg-background p-1">
+            <button
+              type="button"
+              onClick={() => setBilling("monthly")}
+              className={cn(
+                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                billing === "monthly"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              ماهانه
+            </button>
+            <button
+              type="button"
+              onClick={() => setBilling("yearly")}
+              className={cn(
+                "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                billing === "yearly"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <span>سالانه</span>
+              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                ۲۰٪ تخفیف
+              </span>
+            </button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* گرید کارت‌های اشتراک */}
+      <div className="grid gap-6 md:grid-cols-3">
+        {PLANS.map((plan) => {
+          const isActive = plan.id === activePlanId;
+          const priceLabel =
+            billing === "yearly" ? plan.yearlyPriceLabel : plan.monthlyPriceLabel;
+
+          if (plan.featured) {
+            return (
+              <div
+                key={plan.id}
+                className="sub-card-featured flex flex-col justify-between gap-4 rounded-2xl p-6 text-white"
+              >
+                <div className="sub-card-border" />
+
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-lg font-bold text-white">{plan.name}</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                        {plan.subtitle}
+                      </p>
+                    </div>
+                    {plan.badge && (
+                      <Badge className="shrink-0 border-0 bg-cyan-400/20 text-cyan-300">
+                        <Sparkles className="ml-1 h-3 w-3" />
+                        {plan.badge}
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div className="pt-1">
+                    <p className="text-2xl font-extrabold text-white">{priceLabel}</p>
+                    {billing === "yearly" && plan.id !== "free" && (
+                      <p className="mt-0.5 text-[11px] text-cyan-300/90">
+                        صورتحساب سالانه با ۲۰٪ تخفیف ویژه معلمان
+                      </p>
+                    )}
+                  </div>
+
+                  <hr className="border-white/15" />
+
+                  <ul className="space-y-2.5">
+                    {plan.features.map((feat) => (
+                      <li key={feat} className="flex items-start gap-2.5 text-xs">
+                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-400 text-slate-950">
+                          <Check className="h-3 w-3 stroke-[3]" />
+                        </span>
+                        <span className="leading-relaxed text-slate-100">{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isActive}
+                  onClick={() => handleSelectPlan(plan)}
+                  className={cn(
+                    "sub-card-button mt-2 w-full rounded-full py-2.5 text-sm font-semibold text-white",
+                    isActive && "cursor-default opacity-75"
+                  )}
+                >
+                  {isActive ? "پلن فعلی شماست" : plan.ctaLabel}
+                </button>
+              </div>
+            );
+          }
+
+          return (
+            <Card
+              key={plan.id}
+              className={cn(
+                "flex flex-col justify-between rounded-2xl p-6 transition-shadow hover:shadow-md",
+                isActive && "border-primary/60 ring-1 ring-primary/30"
+              )}
+            >
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-bold">{plan.name}</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      {plan.subtitle}
+                    </p>
+                  </div>
+                  {isActive && <Badge variant="secondary">فعال</Badge>}
+                </div>
+
+                <div className="pt-1">
+                  <p className="text-2xl font-extrabold">{priceLabel}</p>
+                  {billing === "yearly" && plan.id !== "free" && (
+                    <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+                      محاسبه با ۲۰٪ تخفیف سالانه
+                    </p>
+                  )}
+                </div>
+
+                <hr className="border-border" />
+
+                <ul className="space-y-2.5">
+                  {plan.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5 text-xs">
+                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </span>
+                      <span className="leading-relaxed">{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <Button
+                type="button"
+                variant={isActive ? "secondary" : "outline"}
+                disabled={isActive}
+                onClick={() => handleSelectPlan(plan)}
+                className="mt-6 w-full rounded-full"
+              >
+                {isActive ? "پلن فعلی شماست" : plan.ctaLabel}
+              </Button>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* مودال تبریک فعال‌سازی اشتراک با کاغذرنگی هماهنگ */}
+      <Dialog
+        open={Boolean(celebratingPlan)}
+        onOpenChange={(open) => {
+          if (!open) setCelebratingPlan(null);
+        }}
+      >
+        <DialogContent className="relative overflow-hidden border-cyan-500/30 bg-slate-950 text-white sm:max-w-md">
+          <div className="sub-confetti" aria-hidden="true">
+            {CONFETTI_PIECES.map((piece, idx) => (
+              <div
+                key={idx}
+                className="sub-confetti-piece"
+                style={{
+                  left: piece.left,
+                  animationDelay: piece.delay,
+                  animationDuration: piece.duration,
+                  backgroundColor: piece.color,
+                }}
+              />
+            ))}
+          </div>
+
+          <DialogHeader className="relative z-20 items-center space-y-3 pt-2 text-center">
+            <div className="flex h-24 w-24 flex-col items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-sky-500 to-indigo-600 shadow-lg shadow-cyan-500/30">
+              <Crown className="h-8 w-8 text-white" />
+              <span className="mt-1 text-xs font-bold text-white">فعال شد</span>
+            </div>
+
+            <DialogTitle className="text-xl font-bold text-white">
+              تبریک! اشتراک «{celebratingPlan?.name}» فعال شد
+            </DialogTitle>
+            <DialogDescription className="text-center text-xs leading-relaxed text-slate-300">
+              {celebratingPlan?.id === "free"
+                ? "حساب شما روی پلن پایه تنظیم شد و امکانات استاندارد برایتان فعال است."
+                : "اکنون می‌توانید از تمام ظرفیت‌ها و قابلیت‌های هوشمند این پلن در پنل معلم استفاده کنید."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {celebratingPlan && (
+            <div className="relative z-20 mt-2 space-y-3">
+              <div className="rounded-xl border border-white/10 bg-white/5 p-3.5">
+                <p className="mb-2 text-xs font-semibold text-cyan-300">
+                  امکانات فعال‌شده برای شما:
+                </p>
+                <ul className="space-y-1.5">
+                  {celebratingPlan.features.slice(0, 4).map((item) => (
+                    <li key={item} className="flex items-center gap-2 text-xs text-slate-200">
+                      <Check className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCelebratingPlan(null)}
+                className="sub-card-button w-full rounded-full py-2.5 text-sm font-semibold text-white"
+              >
+                شروع استفاده
+              </button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

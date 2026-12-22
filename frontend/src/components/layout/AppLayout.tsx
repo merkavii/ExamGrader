@@ -18,6 +18,7 @@ const TEACHER_MOBILE_LINKS = [
   { to: "/exams", label: "آزمون‌ها" },
   { to: "/review-queue", label: "بازبینی" },
   { to: "/connections", label: "ارتباطات" },
+  { to: "/subscription", label: "اشتراک" },
   { to: "/profile", label: "پروفایل" },
 ];
 

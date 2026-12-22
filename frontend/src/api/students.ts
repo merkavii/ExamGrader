@@ -17,4 +17,7 @@ export const studentsApi = {
 
   create: (payload: StudentCreateRequest) =>
     apiRequest<Student>("/students", { method: "POST", body: payload }),
+
+  delete: (studentId: string) =>
+    apiRequest<void>(`/students/${studentId}`, { method: "DELETE" }),
 };

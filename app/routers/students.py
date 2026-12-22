@@ -67,7 +67,22 @@ def get_student(
     student_repository: StudentRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> Student:
+    _ = current_teacher
     student = student_repository.get_by_id(student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
     return student
+
+
+@router.delete("/{student_id}", status_code=204)
+def delete_student(
+    student_id: str,
+    student_repository: StudentRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> None:
+    deleted = student_repository.delete(
+        student_id,
+        teacher_id=current_teacher.id if current_teacher else None,
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Student not found")

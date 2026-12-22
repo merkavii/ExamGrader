@@ -8,6 +8,7 @@
 import { NavLink } from "react-router-dom";
 import {
   BookOpenCheck,
+  Crown,
   GraduationCap,
   History,
   LayoutDashboard,
@@ -27,6 +28,7 @@ const TEACHER_NAV_ITEMS = [
   { to: "/exams", label: "آزمون‌ها", icon: GraduationCap },
   { to: "/review-queue", label: "صف بازبینی", icon: ListChecks },
   { to: "/connections", label: "ارتباط با دانش‌آموزان", icon: Link2 },
+  { to: "/subscription", label: "اشتراک و ارتقا", icon: Crown },
   { to: "/profile", label: "پروفایل من", icon: UserCircle },
 ];
 

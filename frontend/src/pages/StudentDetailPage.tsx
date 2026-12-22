@@ -8,9 +8,13 @@
 // ? اینجا فقط نمایش داده می‌شوند، دوباره محاسبه نمی‌شوند.
 
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, XAxis, YAxis } from "recharts";
+import { ApiError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -18,14 +22,16 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { TrendBadge } from "@/components/common/StatusBadges";
 import { useClass } from "@/hooks/useClasses";
-import { useStudent } from "@/hooks/useStudents";
+import { useDeleteStudent, useStudent } from "@/hooks/useStudents";
 import { useClassComparison, useStudentAnalytics } from "@/hooks/useAnalytics";
 
 export function StudentDetailPage() {
   const { studentId } = useParams<{ studentId: string }>();
+  const navigate = useNavigate();
   const { data: student, isLoading: studentLoading, isError, error } = useStudent(studentId);
   const { data: analytics, isLoading: analyticsLoading } = useStudentAnalytics(studentId);
   const { data: schoolClass } = useClass(student?.class_id ?? undefined);
+  const deleteStudent = useDeleteStudent();
   const [compareExamId, setCompareExamId] = useState<string | undefined>(undefined);
   const { data: comparison } = useClassComparison(studentId, compareExamId);
 
@@ -35,11 +41,41 @@ export function StudentDetailPage() {
 
   const topicEntries = analytics ? Object.entries(analytics.topic_breakdown) : [];
 
+  function handleDelete() {
+    if (!student) return;
+    const msg = student.user_id
+      ? `آیا می‌خواهید «${student.full_name}» را از لیست دانش‌آموزان و کلاس‌های خود حذف کنید؟`
+      : `آیا از حذف کامل «${student.full_name}» و تمام برگه‌ها و نمرات او مطمئن هستید؟`;
+    if (!window.confirm(msg)) return;
+    deleteStudent.mutate(student.id, {
+      onSuccess: () => {
+        toast.success("دانش‌آموز حذف شد");
+        navigate("/students");
+      },
+      onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در حذف دانش‌آموز"),
+    });
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={student.full_name}
-        description={[student.student_code, schoolClass?.name].filter(Boolean).join(" · ") || undefined}
+        description={
+          [student.username ? `@${student.username}` : null, student.student_code, schoolClass?.name]
+            .filter(Boolean)
+            .join(" · ") || undefined
+        }
+        actions={
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={handleDelete}
+            disabled={deleteStudent.isPending}
+          >
+            <Trash2 className="h-4 w-4" />
+            حذف دانش‌آموز
+          </Button>
+        }
       />
 
       {analyticsLoading && <LoadingState />}

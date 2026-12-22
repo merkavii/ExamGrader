@@ -395,3 +395,20 @@ def test_rbac_class_assignment_protected_exam_crud_and_permanent_history(client:
     assert len(history_after_delete.json()) == 1
     assert history_after_delete.json()[0]["exam_title"] == "آزمون نهایی فصل اول"
     assert history_after_delete.json()[0]["total_score"] == 10
+
+    # Teacher can delete manual students cleanly, and disconnect registered students
+    manual_st = client.post(
+        "/students",
+        headers=t_hdr,
+        json={"full_name": "دانش‌آموز دستی موقت", "student_code": "M-999"},
+    ).json()
+    assert client.delete(f"/students/{manual_st['id']}", headers=t_hdr).status_code == 204
+    assert client.get(f"/students/{manual_st['id']}", headers=t_hdr).status_code == 404
+
+    # Deleting connected student disconnects from teacher while preserving student history
+    assert client.delete(f"/students/{s_connected['user']['id']}", headers=t_hdr).status_code == 204
+    assert all(
+        st["id"] != s_connected["user"]["id"]
+        for st in client.get("/students", headers=t_hdr).json()
+    )
+    assert len(client.get("/student/history", headers=s_conn_hdr).json()) == 1

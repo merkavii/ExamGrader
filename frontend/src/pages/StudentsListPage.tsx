@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
@@ -29,13 +29,25 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { PageHeader } from "@/components/common/PageHeader";
 import { useClasses } from "@/hooks/useClasses";
-import { useCreateStudent, useStudents } from "@/hooks/useStudents";
+import { useCreateStudent, useDeleteStudent, useStudents } from "@/hooks/useStudents";
 
 export function StudentsListPage() {
   const { data: students, isLoading, isError, error } = useStudents();
   const { data: classes } = useClasses();
+  const deleteStudent = useDeleteStudent();
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+
+  function handleDeleteStudent(studentId: string, fullName: string, isRegisteredUser: boolean) {
+    const confirmText = isRegisteredUser
+      ? `آیا می‌خواهید «${fullName}» را از لیست دانش‌آموزان و کلاس‌های خود حذف کنید؟ (اکانت و تاریخچه آزمون‌های این دانش‌آموز حفظ می‌شود.)`
+      : `آیا از حذف کامل «${fullName}» و تمام برگه‌ها/نمرات ثبت‌شده او مطمئن هستید؟`;
+    if (!window.confirm(confirmText)) return;
+    deleteStudent.mutate(studentId, {
+      onSuccess: () => toast.success("دانش‌آموز حذف شد"),
+      onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در حذف دانش‌آموز"),
+    });
+  }
 
   const classNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -110,6 +122,7 @@ export function StudentsListPage() {
                 <TableHead>@آیدی یکتا</TableHead>
                 <TableHead>کد یکتا / دانش‌آموزی</TableHead>
                 <TableHead>کلاس</TableHead>
+                <TableHead className="w-16 text-left">حذف</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -137,6 +150,24 @@ export function StudentsListPage() {
                     ) : (
                       "—"
                     )}
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                      onClick={() =>
+                        handleDeleteStudent(
+                          student.id,
+                          student.full_name,
+                          Boolean(student.user_id)
+                        )
+                      }
+                      disabled={deleteStudent.isPending}
+                      title="حذف دانش‌آموز"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}

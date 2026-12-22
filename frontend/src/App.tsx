@@ -27,6 +27,7 @@ import { StudentHistoryPage } from "@/pages/StudentHistoryPage";
 import { StudentResultPage } from "@/pages/StudentResultPage";
 import { StudentTakeExamPage } from "@/pages/StudentTakeExamPage";
 import { StudentsListPage } from "@/pages/StudentsListPage";
+import { TeacherSubscriptionPage } from "@/pages/TeacherSubscriptionPage";
 import type { UserRole } from "@/types/domain";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -167,6 +168,14 @@ export function App() {
             element={
               <RequireRole role="teacher">
                 <ReviewQueuePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/subscription"
+            element={
+              <RequireRole role="teacher">
+                <TeacherSubscriptionPage />
               </RequireRole>
             }
           />
