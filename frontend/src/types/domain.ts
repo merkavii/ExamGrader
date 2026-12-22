@@ -385,15 +385,14 @@ export interface TeacherStudentConnection {
   requester_id: string;
   status: ConnectionStatus;
   created_at: string;
-  responded_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface ConnectionSummary {
   id: string;
   status: ConnectionStatus;
-  direction: "incoming" | "outgoing";
+  requester_id: string;
   created_at: string;
-  responded_at?: string | null;
   peer: UserProfile;
 }
 

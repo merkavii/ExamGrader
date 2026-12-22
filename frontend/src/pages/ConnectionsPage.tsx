@@ -59,14 +59,16 @@ export function ConnectionsPage() {
   }
 
   const incomingPending = (connections ?? []).filter(
-    (c) => c.status === "pending" && c.direction === "incoming"
+    (c) => c.status === "pending" && c.requester_id !== user.id
   );
   const outgoingPending = (connections ?? []).filter(
-    (c) => c.status === "pending" && c.direction === "outgoing"
+    (c) => c.status === "pending" && c.requester_id === user.id
   );
   const accepted = (connections ?? []).filter((c) => c.status === "accepted");
 
-  const connectedUserIds = new Set((connections ?? []).map((c) => c.peer.id));
+  const connectionStatusByUserId = new Map(
+    (connections ?? []).map((c) => [c.peer.id, c.status])
+  );
 
   return (
     <div className="space-y-6">
@@ -139,7 +141,8 @@ export function ConnectionsPage() {
               {searchResults && searchResults.length > 0 && (
                 <div className="max-h-56 space-y-2 overflow-y-auto pt-1">
                   {searchResults.map((candidate) => {
-                    const alreadyLinked = connectedUserIds.has(candidate.id);
+                    const linkStatus = connectionStatusByUserId.get(candidate.id);
+                    const alreadyLinked = Boolean(linkStatus);
                     return (
                       <div
                         key={candidate.id}
@@ -157,7 +160,11 @@ export function ConnectionsPage() {
                           disabled={alreadyLinked || requestConnection.isPending}
                           onClick={() => sendRequest(`@${candidate.username}`)}
                         >
-                          {alreadyLinked ? "در لیست شما" : "افزودن"}
+                          {linkStatus === "accepted"
+                            ? "متصل"
+                            : linkStatus === "pending"
+                              ? "در انتظار تأیید"
+                              : "افزودن"}
                         </Button>
                       </div>
                     );

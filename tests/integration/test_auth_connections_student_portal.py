@@ -147,6 +147,16 @@ def test_connections_forbid_student_to_student_and_allow_teacher_student(client:
     conn_id = s2t.json()["id"]
     assert s2t.json()["status"] == "pending"
 
+    # Both sides see pending request in GET /connections with requester_id
+    s1_conns = client.get("/connections", headers=_auth_header(s1["access_token"])).json()
+    t_conns = client.get("/connections", headers=_auth_header(t["access_token"])).json()
+    assert len(s1_conns) == 1
+    assert s1_conns[0]["requester_id"] == s1["user"]["id"]
+    assert s1_conns[0]["peer"]["username"] == "teacher1"
+    assert len(t_conns) == 1
+    assert t_conns[0]["requester_id"] == s1["user"]["id"]
+    assert t_conns[0]["peer"]["username"] == "stud1"
+
     # Teacher accepts connection
     acc = client.post(
         f"/connections/{conn_id}/accept",
