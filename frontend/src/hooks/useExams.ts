@@ -5,11 +5,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { examsApi } from "@/api/exams";
 import type { PrintableExamParams } from "@/api/exams";
-import type { ExamCreateRequest, QuestionCreateRequest } from "@/types/requests";
+import type {
+  ExamCreateRequest,
+  ExamUpdateRequest,
+  QuestionCreateRequest,
+  QuestionUpdateRequest,
+} from "@/types/requests";
 import type { QuestionImage } from "@/types/domain";
 
-export function useExams() {
-  return useQuery({ queryKey: ["exams"], queryFn: examsApi.list });
+export function useExams(q?: string) {
+  return useQuery({
+    queryKey: ["exams", q ?? ""],
+    queryFn: () => examsApi.list(q),
+  });
 }
 
 export function useExam(examId: string | undefined) {
@@ -30,12 +38,51 @@ export function useCreateExam() {
   });
 }
 
+export function useUpdateExam(examId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ExamUpdateRequest) => examsApi.update(examId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["exams"] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId] });
+    },
+  });
+}
+
 export function useAddQuestion(examId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: QuestionCreateRequest) => examsApi.addQuestion(examId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exams", examId] });
+    },
+  });
+}
+
+export function useUpdateQuestion(examId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      questionId,
+      payload,
+    }: {
+      questionId: string;
+      payload: QuestionUpdateRequest;
+    }) => examsApi.updateQuestion(examId, questionId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["exams", examId] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "printable"] });
+    },
+  });
+}
+
+export function useDeleteQuestion(examId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (questionId: string) => examsApi.deleteQuestion(examId, questionId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["exams", examId] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "printable"] });
     },
   });
 }

@@ -5,16 +5,58 @@
 // ? (از طریق <Outlet /> مسیرهای React Router). فقط اینجا Layout تعریف شده -
 // ? هیچ صفحه‌ای دوباره Sidebar/Header نمی‌سازد.
 
-import { Outlet } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { cn } from "@/lib/utils";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 
+const TEACHER_MOBILE_LINKS = [
+  { to: "/", label: "داشبورد", end: true },
+  { to: "/classes", label: "کلاس‌ها" },
+  { to: "/students", label: "دانش‌آموزان" },
+  { to: "/exams", label: "آزمون‌ها" },
+  { to: "/review-queue", label: "بازبینی" },
+  { to: "/connections", label: "ارتباطات" },
+  { to: "/profile", label: "پروفایل" },
+];
+
+const STUDENT_MOBILE_LINKS = [
+  { to: "/student", label: "پنل", end: true },
+  { to: "/student/exams", label: "آزمون‌ها" },
+  { to: "/student/history", label: "تاریخچه" },
+  { to: "/connections", label: "معلمان" },
+  { to: "/profile", label: "پروفایل" },
+];
+
 export function AppLayout() {
+  const { user } = useAuth();
+  const mobileLinks = user?.role === "student" ? STUDENT_MOBILE_LINKS : TEACHER_MOBILE_LINKS;
+
   return (
     <div className="flex min-h-screen">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
+        <nav className="flex gap-1.5 overflow-x-auto border-b bg-card px-3 py-2 md:hidden">
+          {mobileLinks.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                cn(
+                  "shrink-0 rounded-md px-3 py-1.5 text-xs font-medium",
+                  isActive
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-accent"
+                )
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
         <main className="container flex-1 py-6">
           <Outlet />
         </main>

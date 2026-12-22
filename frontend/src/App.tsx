@@ -1,53 +1,217 @@
 // * ==============================================================================
 // *                                  App
 // * ==============================================================================
-// ? تعریف مسیرها. هر صفحه دقیقاً با یک یا چند Endpoint واقعی Backend کار می‌کند -
-// ? جزئیات هر کدام در گزارش پایانی مستند شده.
 
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
+import { LoadingState } from "@/components/common/StateViews";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { DashboardPage } from "@/pages/DashboardPage";
-import { ClassesListPage } from "@/pages/ClassesListPage";
+import { useAuth } from "@/contexts/AuthContext";
+import { AnswerEntryPage } from "@/pages/AnswerEntryPage";
 import { ClassDetailPage } from "@/pages/ClassDetailPage";
-import { StudentsListPage } from "@/pages/StudentsListPage";
-import { StudentDetailPage } from "@/pages/StudentDetailPage";
-import { ExamsListPage } from "@/pages/ExamsListPage";
+import { ClassesListPage } from "@/pages/ClassesListPage";
+import { ConnectionsPage } from "@/pages/ConnectionsPage";
+import { DashboardPage } from "@/pages/DashboardPage";
 import { ExamCreatePage } from "@/pages/ExamCreatePage";
 import { ExamDetailPage } from "@/pages/ExamDetailPage";
-import { AnswerEntryPage } from "@/pages/AnswerEntryPage";
+import { ExamsListPage } from "@/pages/ExamsListPage";
 import { GradeResultPage } from "@/pages/GradeResultPage";
-import { ReviewQueuePage } from "@/pages/ReviewQueuePage";
+import { LoginPage } from "@/pages/LoginPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import { ProfilePage } from "@/pages/ProfilePage";
+import { ReviewQueuePage } from "@/pages/ReviewQueuePage";
+import { StudentDashboardPage } from "@/pages/StudentDashboardPage";
+import { StudentDetailPage } from "@/pages/StudentDetailPage";
+import { StudentExamsPage } from "@/pages/StudentExamsPage";
+import { StudentHistoryPage } from "@/pages/StudentHistoryPage";
+import { StudentResultPage } from "@/pages/StudentResultPage";
+import { StudentTakeExamPage } from "@/pages/StudentTakeExamPage";
+import { StudentsListPage } from "@/pages/StudentsListPage";
+import type { UserRole } from "@/types/domain";
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const { user, isLoading } = useAuth();
+  const location = useLocation();
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <LoadingState label="در حال بررسی نشست کاربری..." />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  return <>{children}</>;
+}
+
+function RequireRole({
+  role,
+  children,
+}: {
+  role: UserRole;
+  children: React.ReactNode;
+}) {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role !== role) {
+    return <Navigate to={user.role === "teacher" ? "/" : "/student"} replace />;
+  }
+  return <>{children}</>;
+}
 
 export function App() {
   return (
     <BrowserRouter>
-      {/* ? Toaster فارسی راست‌چین برای پیام‌های موفقیت/خطای عملیات (بخش ششم) */}
       <Toaster position="top-center" dir="rtl" richColors />
       <Routes>
-        <Route element={<AppLayout />}>
-          <Route path="/" element={<DashboardPage />} />
+        <Route path="/login" element={<LoginPage />} />
 
-          <Route path="/classes" element={<ClassesListPage />} />
-          <Route path="/classes/:classId" element={<ClassDetailPage />} />
+        <Route
+          element={
+            <RequireAuth>
+              <AppLayout />
+            </RequireAuth>
+          }
+        >
+          {/* مسیرهای مشترک معلم و دانش‌آموز */}
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/connections" element={<ConnectionsPage />} />
 
-          <Route path="/students" element={<StudentsListPage />} />
-          <Route path="/students/:studentId" element={<StudentDetailPage />} />
-
-          <Route path="/exams" element={<ExamsListPage />} />
-          <Route path="/exams/new" element={<ExamCreatePage />} />
-          <Route path="/exams/:examId" element={<ExamDetailPage />} />
+          {/* مسیرهای مخصوص معلم */}
+          <Route
+            path="/"
+            element={
+              <RequireRole role="teacher">
+                <DashboardPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/classes"
+            element={
+              <RequireRole role="teacher">
+                <ClassesListPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/classes/:classId"
+            element={
+              <RequireRole role="teacher">
+                <ClassDetailPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/students"
+            element={
+              <RequireRole role="teacher">
+                <StudentsListPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/students/:studentId"
+            element={
+              <RequireRole role="teacher">
+                <StudentDetailPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/exams"
+            element={
+              <RequireRole role="teacher">
+                <ExamsListPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/exams/new"
+            element={
+              <RequireRole role="teacher">
+                <ExamCreatePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/exams/:examId"
+            element={
+              <RequireRole role="teacher">
+                <ExamDetailPage />
+              </RequireRole>
+            }
+          />
           <Route
             path="/exams/:examId/students/:studentId/answer"
-            element={<AnswerEntryPage />}
+            element={
+              <RequireRole role="teacher">
+                <AnswerEntryPage />
+              </RequireRole>
+            }
           />
           <Route
             path="/exams/:examId/students/:studentId/result"
-            element={<GradeResultPage />}
+            element={
+              <RequireRole role="teacher">
+                <GradeResultPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/review-queue"
+            element={
+              <RequireRole role="teacher">
+                <ReviewQueuePage />
+              </RequireRole>
+            }
           />
 
-          <Route path="/review-queue" element={<ReviewQueuePage />} />
+          {/* مسیرهای مخصوص دانش‌آموز */}
+          <Route
+            path="/student"
+            element={
+              <RequireRole role="student">
+                <StudentDashboardPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/student/exams"
+            element={
+              <RequireRole role="student">
+                <StudentExamsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/student/history"
+            element={
+              <RequireRole role="student">
+                <StudentHistoryPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/student/history/:examId"
+            element={
+              <RequireRole role="student">
+                <StudentResultPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/exam-portal/:shareToken"
+            element={
+              <RequireRole role="student">
+                <StudentTakeExamPage />
+              </RequireRole>
+            }
+          />
 
           <Route path="*" element={<NotFoundPage />} />
         </Route>

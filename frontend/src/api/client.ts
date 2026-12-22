@@ -8,6 +8,27 @@
 // ! دقیقاً همان قانونی است که در بخش ششم خواسته شده بود.
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+export const AUTH_TOKEN_STORAGE_KEY = "exam_grader_auth_token";
+
+export function getStoredAuthToken(): string | null {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredAuthToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export class ApiError extends Error {
   constructor(
@@ -25,14 +46,26 @@ interface RequestOptions {
   params?: Record<string, string | undefined>;
 }
 
+function buildAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const token = getStoredAuthToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 export async function apiRequest<TResponse>(
   path: string,
   options: RequestOptions = {}
 ): Promise<TResponse> {
   const url = buildUrl(path, options.params);
+  const headers = buildAuthHeaders(
+    options.body ? { "Content-Type": "application/json" } : undefined
+  );
   const response = await fetch(url, {
     method: options.method ?? "GET",
-    headers: options.body ? { "Content-Type": "application/json" } : undefined,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   return handleResponse<TResponse>(response);
@@ -46,7 +79,12 @@ export async function apiUpload<TResponse>(
   path: string,
   formData: FormData
 ): Promise<TResponse> {
-  const response = await fetch(buildUrl(path), { method: "POST", body: formData });
+  const headers = buildAuthHeaders();
+  const response = await fetch(buildUrl(path), {
+    method: "POST",
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
+    body: formData,
+  });
   return handleResponse<TResponse>(response);
 }
 

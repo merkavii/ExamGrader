@@ -1,0 +1,415 @@
+# * ==============================================================================
+# *                          Router: Student Portal
+# * ==============================================================================
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, HTTPException, Query
+
+from app.dependencies import (
+    ConnectionRepositoryDep,
+    ExamAttemptRepositoryDep,
+    ExamRepositoryDep,
+    GradeResultRepositoryDep,
+    SchoolClassRepositoryDep,
+    StudentAnswerRepositoryDep,
+    StudentUserDep,
+    UserRepositoryDep,
+)
+from app.schemas import (
+    ExamUnlockRequest,
+    SanitizedQuestionResponse,
+    StudentExamListItem,
+    StudentExamResultDetailResponse,
+    StudentExamSubmitRequest,
+    StudentHistoryItem,
+    StudentQuestionResultItem,
+    UnlockedExamResponse,
+)
+from domain.models.enums import AnswerSource
+from domain.models.exam import Exam
+from domain.models.grading_result import GradeResult
+from domain.models.user import UserProfile
+from grading.aggregator import ScoreAggregator
+from input.manual.manual_input_handler import build_student_answer_from_manual_input
+
+router = APIRouter(prefix="/student", tags=["student-portal"])
+
+
+def _ensure_student_can_access_exam(
+    exam: Exam,
+    student_id: str,
+    connection_repository: ConnectionRepositoryDep,
+    class_repository: SchoolClassRepositoryDep,
+) -> None:
+    if not exam.owner_teacher_id or not connection_repository.is_connected(
+        exam.owner_teacher_id, student_id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="فقط دانش‌آموزانی که با معلم این آزمون ارتباط تأییدشده دارند مجاز به دسترسی هستند.",
+        )
+    if exam.target_class_id and not class_repository.is_student_in_class(
+        exam.target_class_id, student_id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="این آزمون فقط برای اعضای کلاس مشخص‌شده تعریف شده است.",
+        )
+
+
+@router.get("/teachers", response_model=list[UserProfile])
+def list_my_teachers(
+    current_student: StudentUserDep,
+    connection_repository: ConnectionRepositoryDep,
+    user_repository: UserRepositoryDep,
+) -> list[UserProfile]:
+    teacher_ids = connection_repository.list_connected_teacher_ids(current_student.id)
+    teachers = [user_repository.get_by_id(tid) for tid in teacher_ids]
+    return [t for t in teachers if t is not None]
+
+
+@router.get("/exams", response_model=list[StudentExamListItem])
+def list_available_exams(
+    current_student: StudentUserDep,
+    connection_repository: ConnectionRepositoryDep,
+    class_repository: SchoolClassRepositoryDep,
+    exam_repository: ExamRepositoryDep,
+    exam_attempt_repository: ExamAttemptRepositoryDep,
+    grade_result_repository: GradeResultRepositoryDep,
+    user_repository: UserRepositoryDep,
+    q: str = Query(default=""),
+) -> list[StudentExamListItem]:
+    teacher_ids = connection_repository.list_connected_teacher_ids(current_student.id)
+    class_ids = class_repository.list_student_class_ids(current_student.id)
+    exams = exam_repository.list_for_student(teacher_ids, class_ids)
+    if q.strip():
+        needle = q.strip().lower()
+        exams = [e for e in exams if needle in e.title.lower()]
+
+    attempts_by_exam = {
+        a.exam_id: a for a in exam_attempt_repository.list_by_student(current_student.id)
+    }
+    results_by_exam: dict[str, list[GradeResult]] = {}
+    for res in grade_result_repository.get_by_student(current_student.id):
+        results_by_exam.setdefault(res.exam_id, []).append(res)
+
+    items: list[StudentExamListItem] = []
+    for exam in exams:
+        teacher = (
+            user_repository.get_by_id(exam.owner_teacher_id)
+            if exam.owner_teacher_id
+            else None
+        )
+        school_class = (
+            class_repository.get_by_id(exam.target_class_id)
+            if exam.target_class_id
+            else None
+        )
+        attempt = attempts_by_exam.get(exam.id)
+        exam_results = results_by_exam.get(exam.id, [])
+        is_graded = len(exam_results) > 0
+        summary = (
+            ScoreAggregator.aggregate(current_student.id, exam.id, exam_results)
+            if is_graded
+            else None
+        )
+        items.append(
+            StudentExamListItem(
+                exam_id=exam.id,
+                title=exam.title,
+                teacher_id=exam.owner_teacher_id,
+                teacher_name=teacher.full_name if teacher else "معلم",
+                teacher_username=teacher.username if teacher else None,
+                target_class_id=exam.target_class_id,
+                target_class_name=school_class.name if school_class else None,
+                duration_minutes=exam.duration_minutes,
+                has_password=exam.has_password,
+                share_token=exam.share_token,
+                question_count=len(exam.questions),
+                total_score=exam.total_score,
+                attempt_status=attempt.status if attempt else "not_started",
+                is_graded=is_graded,
+                graded_score=summary.total_score if summary else None,
+                max_total_score=summary.max_total_score if summary else None,
+            )
+        )
+    return items
+
+
+@router.post("/exams/access/{share_token}/unlock", response_model=UnlockedExamResponse)
+def unlock_exam_by_link(
+    share_token: str,
+    request: ExamUnlockRequest,
+    current_student: StudentUserDep,
+    exam_repository: ExamRepositoryDep,
+    connection_repository: ConnectionRepositoryDep,
+    class_repository: SchoolClassRepositoryDep,
+    exam_attempt_repository: ExamAttemptRepositoryDep,
+    student_answer_repository: StudentAnswerRepositoryDep,
+    user_repository: UserRepositoryDep,
+) -> UnlockedExamResponse:
+    exam = exam_repository.get_by_share_token(share_token)
+    if not exam:
+        raise HTTPException(status_code=404, detail="آزمون با این لینک یافت نشد.")
+
+    _ensure_student_can_access_exam(
+        exam, current_student.id, connection_repository, class_repository
+    )
+
+    if exam.has_password and not exam_repository.verify_exam_password(
+        exam.id, request.password
+    ):
+        raise HTTPException(status_code=403, detail="رمز آزمون اشتباه است.")
+
+    attempt = exam_attempt_repository.get_or_start(exam.id, current_student.id)
+    teacher = (
+        user_repository.get_by_id(exam.owner_teacher_id)
+        if exam.owner_teacher_id
+        else None
+    )
+
+    expires_at = (
+        attempt.started_at + timedelta(minutes=exam.duration_minutes)
+        if exam.duration_minutes
+        else None
+    )
+
+    existing_answers = {
+        ans.question_id: ans.answer_content
+        for ans in student_answer_repository.get_by_student_and_exam(
+            current_student.id, exam.id
+        )
+    }
+
+    sanitized_questions = [
+        SanitizedQuestionResponse(
+            id=q.id,
+            exam_id=q.exam_id,
+            question_text=q.question_text,
+            question_type=q.question_type,
+            max_score=q.max_score,
+            options=q.options,
+            unit=q.correct_answer.unit,
+            image=q.image,
+            topic=q.topic,
+        )
+        for q in exam.questions
+    ]
+
+    return UnlockedExamResponse(
+        exam_id=exam.id,
+        title=exam.title,
+        teacher_name=teacher.full_name if teacher else "معلم",
+        duration_minutes=exam.duration_minutes,
+        started_at=attempt.started_at,
+        expires_at=expires_at,
+        already_submitted=attempt.status == "submitted",
+        questions=sanitized_questions,
+        existing_answers=existing_answers,
+    )
+
+
+@router.post("/exams/{exam_id}/submit", response_model=StudentHistoryItem)
+def submit_student_exam(
+    exam_id: str,
+    request: StudentExamSubmitRequest,
+    current_student: StudentUserDep,
+    exam_repository: ExamRepositoryDep,
+    connection_repository: ConnectionRepositoryDep,
+    class_repository: SchoolClassRepositoryDep,
+    exam_attempt_repository: ExamAttemptRepositoryDep,
+    student_answer_repository: StudentAnswerRepositoryDep,
+    user_repository: UserRepositoryDep,
+) -> StudentHistoryItem:
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="آزمون یافت نشد.")
+
+    _ensure_student_can_access_exam(
+        exam, current_student.id, connection_repository, class_repository
+    )
+
+    attempt = exam_attempt_repository.get_by_exam_and_student(
+        exam_id, current_student.id
+    )
+    if not attempt:
+        raise HTTPException(
+            status_code=403,
+            detail="ابتدا باید از طریق لینک آزمون وارد شوید.",
+        )
+    if attempt.status == "submitted":
+        raise HTTPException(
+            status_code=400,
+            detail="پاسخ‌های این آزمون قبلاً ثبت نهایی شده و قابل تغییر نیست.",
+        )
+
+    if exam.duration_minutes is not None:
+        started_utc = (
+            attempt.started_at
+            if attempt.started_at.tzinfo is not None
+            else attempt.started_at.replace(tzinfo=timezone.utc)
+        )
+        deadline = started_utc + timedelta(minutes=exam.duration_minutes, seconds=60)
+        if datetime.now(timezone.utc) > deadline:
+            raise HTTPException(
+                status_code=400, detail="زمان مجاز شرکت در این آزمون به پایان رسیده است."
+            )
+
+    valid_question_ids = {q.id for q in exam.questions}
+    for item in request.answers:
+        if item.question_id not in valid_question_ids:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Question {item.question_id} does not belong to exam {exam_id}",
+            )
+        answer = build_student_answer_from_manual_input(
+            exam_id=exam_id,
+            student_id=current_student.id,
+            question_id=item.question_id,
+            answer_content=item.answer_content,
+            source=AnswerSource.API,
+        )
+        student_answer_repository.save(answer)
+
+    updated_attempt = exam_attempt_repository.mark_submitted(exam_id, current_student.id)
+    teacher = (
+        user_repository.get_by_id(exam.owner_teacher_id)
+        if exam.owner_teacher_id
+        else None
+    )
+    return StudentHistoryItem(
+        exam_id=exam.id,
+        exam_title=exam.title,
+        teacher_name=teacher.full_name if teacher else "معلم",
+        started_at=updated_attempt.started_at,
+        submitted_at=updated_attempt.submitted_at,
+        attempt_status=updated_attempt.status,
+        is_graded=False,
+    )
+
+
+@router.get("/history", response_model=list[StudentHistoryItem])
+def get_student_history(
+    current_student: StudentUserDep,
+    exam_attempt_repository: ExamAttemptRepositoryDep,
+    grade_result_repository: GradeResultRepositoryDep,
+    exam_repository: ExamRepositoryDep,
+    user_repository: UserRepositoryDep,
+) -> list[StudentHistoryItem]:
+    """تاریخچه دائمی و غیرقابل‌حذف آزمون‌های دانش‌آموز."""
+    attempts = exam_attempt_repository.list_by_student(current_student.id)
+    all_results = grade_result_repository.get_by_student(current_student.id)
+
+    results_by_exam: dict[str, list[GradeResult]] = {}
+    for res in all_results:
+        results_by_exam.setdefault(res.exam_id, []).append(res)
+
+    exam_ids = list({a.exam_id for a in attempts} | set(results_by_exam.keys()))
+    exams_by_id = {
+        e.id: e for e in exam_repository.get_many_by_ids(exam_ids)
+    }
+
+    attempts_by_exam = {a.exam_id: a for a in attempts}
+    history: list[StudentHistoryItem] = []
+
+    for eid in exam_ids:
+        exam = exams_by_id.get(eid)
+        if not exam:
+            continue
+        attempt = attempts_by_exam.get(eid)
+        exam_results = results_by_exam.get(eid, [])
+        teacher = (
+            user_repository.get_by_id(exam.owner_teacher_id)
+            if exam.owner_teacher_id
+            else None
+        )
+        is_graded = len(exam_results) > 0
+        summary = (
+            ScoreAggregator.aggregate(current_student.id, eid, exam_results)
+            if is_graded
+            else None
+        )
+        history.append(
+            StudentHistoryItem(
+                exam_id=eid,
+                exam_title=exam.title,
+                teacher_name=teacher.full_name if teacher else "معلم",
+                started_at=attempt.started_at if attempt else exam.created_at,
+                submitted_at=attempt.submitted_at if attempt else None,
+                attempt_status=attempt.status if attempt else "submitted",
+                is_graded=is_graded,
+                total_score=summary.total_score if summary else None,
+                max_total_score=summary.max_total_score if summary else None,
+                percentage=summary.percentage if summary else None,
+                needs_review_count=summary.needs_review_question_count if summary else 0,
+            )
+        )
+
+    history.sort(key=lambda h: h.started_at, reverse=True)
+    return history
+
+
+@router.get("/history/{exam_id}/result", response_model=StudentExamResultDetailResponse)
+def get_student_exam_result_detail(
+    exam_id: str,
+    current_student: StudentUserDep,
+    exam_repository: ExamRepositoryDep,
+    grade_result_repository: GradeResultRepositoryDep,
+    student_answer_repository: StudentAnswerRepositoryDep,
+    user_repository: UserRepositoryDep,
+) -> StudentExamResultDetailResponse:
+    exam = exam_repository.get_by_id(exam_id, include_deleted=True)
+    if not exam:
+        raise HTTPException(status_code=404, detail="آزمون یافت نشد.")
+
+    results = grade_result_repository.get_by_student_and_exam(
+        current_student.id, exam_id
+    )
+    if not results:
+        raise HTTPException(
+            status_code=404, detail="نتیجه تصحیح برای این آزمون هنوز منتشر نشده است."
+        )
+
+    answers_by_q = {
+        a.question_id: a.answer_content
+        for a in student_answer_repository.get_by_student_and_exam(
+            current_student.id, exam_id
+        )
+    }
+    questions_by_q = {q.id: q for q in exam.questions}
+    summary = ScoreAggregator.aggregate(current_student.id, exam_id, results)
+    teacher = (
+        user_repository.get_by_id(exam.owner_teacher_id)
+        if exam.owner_teacher_id
+        else None
+    )
+
+    items = []
+    for res in results:
+        q = questions_by_q.get(res.question_id)
+        if not q:
+            continue
+        items.append(
+            StudentQuestionResultItem(
+                question_id=q.id,
+                question_text=q.question_text,
+                question_type=q.question_type,
+                image=q.image,
+                student_answer=answers_by_q.get(q.id),
+                score=res.score,
+                max_score=res.max_score,
+                status=res.status,
+                reasoning=res.reasoning,
+            )
+        )
+
+    return StudentExamResultDetailResponse(
+        exam_id=exam.id,
+        exam_title=exam.title,
+        teacher_name=teacher.full_name if teacher else "معلم",
+        total_score=summary.total_score,
+        max_total_score=summary.max_total_score,
+        percentage=summary.percentage,
+        items=items,
+    )

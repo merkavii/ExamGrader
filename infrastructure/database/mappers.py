@@ -1,17 +1,18 @@
 # * ==============================================================================
 # *                       ORM <-> Domain Mappers
 # * ==============================================================================
-# ? این فایل تنها نقطه‌ای است که مدل‌های ORM (infrastructure) و مدل‌های Domain
-# ? (Pydantic) به هم تبدیل می‌شوند. هیچ کد دیگری در پروژه نباید مستقیماً
-# ? ORM را به Domain (یا برعکس) تبدیل کند - این جلوی پخش‌شدن این منطق در کل
-# ? پروژه را می‌گیرد و اگر ساختار ORM عوض شود، فقط همین فایل تغییر می‌کند.
+
+import secrets
 
 from domain.models.exam import CorrectAnswer, Exam, Question, QuestionImage
 from domain.models.grading_result import ConfidenceScore, GradeHistoryEntry, GradeResult
 from domain.models.rubric import Rubric
 from domain.models.school_class import SchoolClass
 from domain.models.student import AnswerContent, Student, StudentAnswer
+from domain.models.user import ExamAttempt, TeacherStudentConnection, UserProfile
 from infrastructure.database.models import (
+    ConnectionORM,
+    ExamAttemptORM,
     ExamORM,
     GradeHistoryORM,
     GradeResultORM,
@@ -19,7 +20,43 @@ from infrastructure.database.models import (
     SchoolClassORM,
     StudentAnswerORM,
     StudentORM,
+    UserORM,
 )
+
+
+def user_from_orm(orm_user: UserORM) -> UserProfile:
+    return UserProfile(
+        id=orm_user.id,
+        username=orm_user.username,
+        user_code=orm_user.user_code,
+        full_name=orm_user.full_name,
+        role=orm_user.role,
+        bio=orm_user.bio,
+        created_at=orm_user.created_at,
+    )
+
+
+def connection_from_orm(orm_conn: ConnectionORM) -> TeacherStudentConnection:
+    return TeacherStudentConnection(
+        id=orm_conn.id,
+        teacher_id=orm_conn.teacher_id,
+        student_id=orm_conn.student_id,
+        requester_id=orm_conn.requester_id,
+        status=orm_conn.status,
+        created_at=orm_conn.created_at,
+        updated_at=orm_conn.updated_at,
+    )
+
+
+def attempt_from_orm(orm_attempt: ExamAttemptORM) -> ExamAttempt:
+    return ExamAttempt(
+        id=orm_attempt.id,
+        exam_id=orm_attempt.exam_id,
+        student_id=orm_attempt.student_id,
+        started_at=orm_attempt.started_at,
+        submitted_at=orm_attempt.submitted_at,
+        status=orm_attempt.status,
+    )
 
 
 def question_to_orm(question: Question) -> QuestionORM:
@@ -54,10 +91,16 @@ def question_from_orm(orm_question: QuestionORM) -> Question:
     )
 
 
-def exam_to_orm(exam: Exam) -> ExamORM:
+def exam_to_orm(exam: Exam, access_password_hash: str | None = None) -> ExamORM:
     return ExamORM(
         id=exam.id,
         title=exam.title,
+        owner_teacher_id=exam.owner_teacher_id,
+        target_class_id=exam.target_class_id,
+        duration_minutes=exam.duration_minutes,
+        share_token=exam.share_token,
+        access_password_hash=access_password_hash,
+        is_deleted=exam.is_deleted,
         created_at=exam.created_at,
         questions=[question_to_orm(question) for question in exam.questions],
     )
@@ -67,6 +110,12 @@ def exam_from_orm(orm_exam: ExamORM) -> Exam:
     return Exam(
         id=orm_exam.id,
         title=orm_exam.title,
+        owner_teacher_id=orm_exam.owner_teacher_id,
+        target_class_id=orm_exam.target_class_id,
+        duration_minutes=orm_exam.duration_minutes,
+        share_token=orm_exam.share_token or secrets.token_urlsafe(8),
+        has_password=bool(orm_exam.access_password_hash),
+        is_deleted=bool(orm_exam.is_deleted),
         created_at=orm_exam.created_at,
         questions=[question_from_orm(q) for q in orm_exam.questions],
     )
@@ -78,6 +127,8 @@ def student_to_orm(student: Student) -> StudentORM:
         full_name=student.full_name,
         student_code=student.student_code,
         class_id=student.class_id,
+        user_id=student.user_id,
+        username=student.username,
     )
 
 
@@ -87,6 +138,8 @@ def student_from_orm(orm_student: StudentORM) -> Student:
         full_name=orm_student.full_name,
         student_code=orm_student.student_code,
         class_id=orm_student.class_id,
+        user_id=orm_student.user_id,
+        username=orm_student.username,
     )
 
 
@@ -125,6 +178,7 @@ def school_class_to_orm(school_class: SchoolClass) -> SchoolClassORM:
         id=school_class.id,
         name=school_class.name,
         academic_year=school_class.academic_year,
+        owner_teacher_id=school_class.owner_teacher_id,
     )
 
 
@@ -133,6 +187,7 @@ def school_class_from_orm(orm_class: SchoolClassORM) -> SchoolClass:
         id=orm_class.id,
         name=orm_class.name,
         academic_year=orm_class.academic_year,
+        owner_teacher_id=orm_class.owner_teacher_id,
     )
 
 

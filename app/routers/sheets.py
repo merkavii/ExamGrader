@@ -11,7 +11,9 @@ from app.dependencies import (
     PDFInputProcessorDep,
     StudentAnswerRepositoryDep,
     StudentRepositoryDep,
+    TeacherOrLegacyDep,
 )
+from app.routers.exams import _ensure_exam_access
 from app.schemas import (
     CSVImportSummaryResponse,
     SheetStatusResponse,
@@ -34,9 +36,12 @@ def submit_sheet(
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> list[StudentAnswer]:
-    if not exam_repository.get_by_id(exam_id):
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
     if not student_repository.get_by_id(student_id):
         raise HTTPException(status_code=404, detail="Student not found")
 
@@ -74,10 +79,13 @@ async def extract_answers_from_image(
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     processor: ImageInputProcessorDep,
+    current_teacher: TeacherOrLegacyDep,
     image: UploadFile = File(...),
 ) -> AnswerSheetExtractionResult:
-    if not exam_repository.get_by_id(exam_id):
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
     student = student_repository.get_by_id(student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
@@ -109,10 +117,13 @@ async def extract_answers_from_pdf(
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     processor: PDFInputProcessorDep,
+    current_teacher: TeacherOrLegacyDep,
     pdf: UploadFile = File(...),
 ) -> PDFExtractionResult:
-    if not exam_repository.get_by_id(exam_id):
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
     student = student_repository.get_by_id(student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
@@ -141,8 +152,13 @@ async def extract_answers_from_pdf(
 def get_sheet(
     exam_id: str,
     student_id: str,
+    exam_repository: ExamRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> list[StudentAnswer]:
+    exam = exam_repository.get_by_id(exam_id)
+    if exam:
+        _ensure_exam_access(exam, current_teacher)
     return student_answer_repository.get_by_student_and_exam(student_id, exam_id)
 
 
@@ -155,9 +171,12 @@ def list_sheet_statuses(
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> list[SheetStatusResponse]:
-    if not exam_repository.get_by_id(exam_id):
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
 
     total_questions = len(exam_repository.list_questions(exam_id))
     all_answers = student_answer_repository.get_by_exam(exam_id)
@@ -193,10 +212,13 @@ async def import_answers_from_csv(
     student_repository: StudentRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
     processor: CSVInputProcessorDep,
+    current_teacher: TeacherOrLegacyDep,
     file: UploadFile = File(...),
 ) -> CSVImportSummaryResponse:
-    if not exam_repository.get_by_id(exam_id):
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
 
     questions = exam_repository.list_questions(exam_id)
     if not questions:

@@ -2,7 +2,7 @@
 # *                  SqlStudentRepository (Implementation)
 # * ==============================================================================
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from domain.models.student import Student, StudentAnswer
@@ -12,7 +12,7 @@ from infrastructure.database.mappers import (
     student_from_orm,
     student_to_orm,
 )
-from infrastructure.database.models import StudentAnswerORM, StudentORM
+from infrastructure.database.models import ClassMembershipORM, StudentAnswerORM, StudentORM
 
 
 class SqlStudentRepository:
@@ -25,6 +25,8 @@ class SqlStudentRepository:
             existing.full_name = student.full_name
             existing.student_code = student.student_code
             existing.class_id = student.class_id
+            existing.user_id = student.user_id
+            existing.username = student.username
         else:
             self._session.add(student_to_orm(student))
         self._session.commit()
@@ -34,29 +36,56 @@ class SqlStudentRepository:
         return student_from_orm(orm_student) if orm_student else None
 
     def list_by_exam(self, exam_id: str) -> list[Student]:
-        # ? دانش‌آموزانی که حداقل یک پاسخ برای این آزمون ثبت کرده‌اند.
-        # ! این یعنی "شرکت‌کننده در آزمون" با join روی student_answers تعریف می‌شود،
-        # ! نه یک رابطه مستقیم Student <-> Exam (چون Student موجودیت مستقل است).
         student_ids = self._session.scalars(
             select(StudentAnswerORM.student_id)
             .where(StudentAnswerORM.exam_id == exam_id)
             .distinct()
         ).all()
+        if not student_ids:
+            return []
         orm_students = self._session.scalars(
             select(StudentORM).where(StudentORM.id.in_(student_ids))
         ).all()
         return [student_from_orm(s) for s in orm_students]
 
     def list_by_class(self, class_id: str) -> list[Student]:
-        # ? برای نمایش «دانش‌آموزان این کلاس» - این چیزی است که در Class Detail
-        # ? پنل معلم لازم است (طبق درخواست: کلاس یا گروه آموزشی).
-        orm_students = self._session.scalars(
+        member_ids = set(
+            self._session.scalars(
+                select(ClassMembershipORM.student_id).where(
+                    ClassMembershipORM.class_id == class_id
+                )
+            ).all()
+        )
+        legacy = self._session.scalars(
             select(StudentORM).where(StudentORM.class_id == class_id)
+        ).all()
+        all_ids = member_ids | {s.id for s in legacy}
+        if not all_ids:
+            return []
+        orm_students = self._session.scalars(
+            select(StudentORM).where(StudentORM.id.in_(list(all_ids)))
         ).all()
         return [student_from_orm(s) for s in orm_students]
 
-    def list_all(self) -> list[Student]:
-        orm_students = self._session.scalars(select(StudentORM)).all()
+    def list_all(
+        self, student_ids: list[str] | None = None, query: str | None = None
+    ) -> list[Student]:
+        stmt = select(StudentORM)
+        if student_ids is not None:
+            if not student_ids:
+                return []
+            stmt = stmt.where(StudentORM.id.in_(student_ids))
+        if query and query.strip():
+            cleaned = query.strip().lstrip("@")
+            pattern = f"%{cleaned}%"
+            stmt = stmt.where(
+                or_(
+                    StudentORM.full_name.ilike(pattern),
+                    StudentORM.student_code.ilike(pattern),
+                    StudentORM.username.ilike(pattern),
+                )
+            )
+        orm_students = self._session.scalars(stmt).all()
         return [student_from_orm(s) for s in orm_students]
 
     def get_many_by_ids(self, student_ids: list[str]) -> list[Student]:

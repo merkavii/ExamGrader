@@ -45,10 +45,13 @@ export function StudentsListPage() {
 
   const filteredStudents = useMemo(() => {
     if (!students) return [];
-    const query = search.trim();
+    const query = search.trim().toLowerCase();
     if (!query) return students;
     return students.filter(
-      (s) => s.full_name.includes(query) || s.student_code?.includes(query)
+      (s) =>
+        s.full_name.toLowerCase().includes(query) ||
+        s.student_code?.toLowerCase().includes(query) ||
+        s.username?.toLowerCase().includes(query)
     );
   }, [students, search]);
 
@@ -56,17 +59,22 @@ export function StudentsListPage() {
     <div>
       <PageHeader
         title="مدیریت دانش‌آموزان"
-        description="لیست دانش‌آموزان ثبت‌شده در سامانه"
+        description="لیست دانش‌آموزان متصل‌شده به شما و دانش‌آموزان ثبت‌شده"
         actions={
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="h-4 w-4" />
-                دانش‌آموز جدید
-              </Button>
-            </DialogTrigger>
-            <CreateStudentDialogContent onDone={() => setDialogOpen(false)} />
-          </Dialog>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild>
+              <Link to="/connections">ارتباط با @username / کد</Link>
+            </Button>
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <Plus className="h-4 w-4" />
+                  دانش‌آموز جدید
+                </Button>
+              </DialogTrigger>
+              <CreateStudentDialogContent onDone={() => setDialogOpen(false)} />
+            </Dialog>
+          </div>
         }
       />
 
@@ -77,7 +85,7 @@ export function StudentsListPage() {
         <div className="relative mb-4 max-w-sm">
           <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="جست‌وجو بر اساس نام یا کد دانش‌آموزی..."
+            placeholder="جست‌وجو بر اساس نام، @username یا کد..."
             className="pr-9"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -86,7 +94,7 @@ export function StudentsListPage() {
       )}
 
       {students && students.length === 0 && (
-        <EmptyState title="هنوز دانش‌آموزی ثبت نشده" description="اولین دانش‌آموز را با دکمه بالا اضافه کنید." />
+        <EmptyState title="هنوز دانش‌آموزی ثبت نشده" description="اولین دانش‌آموز را با دکمه بالا اضافه کنید یا از بخش ارتباطات درخواست بفرستید." />
       )}
 
       {students && students.length > 0 && filteredStudents.length === 0 && (
@@ -99,7 +107,8 @@ export function StudentsListPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>نام و نام خانوادگی</TableHead>
-                <TableHead>کد دانش‌آموزی</TableHead>
+                <TableHead>@آیدی یکتا</TableHead>
+                <TableHead>کد یکتا / دانش‌آموزی</TableHead>
                 <TableHead>کلاس</TableHead>
               </TableRow>
             </TableHeader>
@@ -114,7 +123,12 @@ export function StudentsListPage() {
                       {student.full_name}
                     </Link>
                   </TableCell>
-                  <TableCell>{student.student_code ?? "—"}</TableCell>
+                  <TableCell dir="ltr" className="text-right">
+                    {student.username ? `@${student.username}` : "—"}
+                  </TableCell>
+                  <TableCell dir="ltr" className="text-right">
+                    {student.student_code ?? "—"}
+                  </TableCell>
                   <TableCell>
                     {student.class_id ? (
                       <Badge variant="secondary">

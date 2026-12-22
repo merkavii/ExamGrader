@@ -1,0 +1,369 @@
+// * ==============================================================================
+// *                         StudentTakeExamPage
+// * ==============================================================================
+
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { AlertTriangle, CheckCircle2, Clock, Lock, Send } from "lucide-react";
+import { toast } from "sonner";
+import { ApiError } from "@/api/client";
+import { PageHeader } from "@/components/common/PageHeader";
+import { QuestionContentWithImage } from "@/components/common/QuestionImageBlock";
+import { LoadingState } from "@/components/common/StateViews";
+import { questionTypeLabel } from "@/components/common/StatusBadges";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useSubmitStudentExam, useUnlockStudentExam } from "@/hooks/useStudentPortal";
+import type { AnswerContent, UnlockedExam } from "@/types/domain";
+
+function formatRemainingSeconds(sec: number): string {
+  const clamped = Math.max(0, sec);
+  const hrs = Math.floor(clamped / 3600);
+  const mins = Math.floor((clamped % 3600) / 60);
+  const secs = clamped % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+}
+
+export function StudentTakeExamPage() {
+  const { shareToken } = useParams<{ shareToken: string }>();
+  const navigate = useNavigate();
+  const unlockExam = useUnlockStudentExam();
+
+  const [unlocked, setUnlocked] = useState<UnlockedExam | null>(null);
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [password, setPassword] = useState("");
+  const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<Record<string, AnswerContent>>({});
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+
+  const submitExam = useSubmitStudentExam(unlocked?.exam_id ?? "");
+
+  useEffect(() => {
+    if (!shareToken) return;
+    setUnlocked(null);
+    setAccessDeniedMessage(null);
+    setNeedsPassword(false);
+
+    unlockExam.mutate(
+      { shareToken, payload: {} },
+      {
+        onSuccess: (data) => {
+          setUnlocked(data);
+          setAnswers(data.existing_answers ?? {});
+        },
+        onError: (err) => {
+          if (err instanceof ApiError) {
+            if (err.status === 403 && err.detail.includes("رمز")) {
+              setNeedsPassword(true);
+            } else {
+              setAccessDeniedMessage(err.detail);
+            }
+          } else {
+            setAccessDeniedMessage("خطا در دریافت اطلاعات آزمون");
+          }
+        },
+      }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareToken]);
+
+  useEffect(() => {
+    if (!unlocked?.expires_at || unlocked.already_submitted) {
+      setRemainingSeconds(null);
+      return;
+    }
+    const targetMs = new Date(unlocked.expires_at).getTime();
+    const updateTimer = () => {
+      const diff = Math.floor((targetMs - Date.now()) / 1000);
+      setRemainingSeconds(diff);
+    };
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
+  }, [unlocked]);
+
+  function handleUnlockWithPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shareToken || !password.trim()) return;
+    unlockExam.mutate(
+      { shareToken, payload: { password: password.trim() } },
+      {
+        onSuccess: (data) => {
+          setUnlocked(data);
+          setNeedsPassword(false);
+          setAnswers(data.existing_answers ?? {});
+        },
+        onError: (err) => {
+          toast.error(err instanceof ApiError ? err.detail : "رمز اشتباه است");
+        },
+      }
+    );
+  }
+
+  function updateAnswer(questionId: string, content: AnswerContent) {
+    setAnswers((prev) => ({ ...prev, [questionId]: content }));
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!unlocked) return;
+    const payload = {
+      answers: unlocked.questions
+        .map((q) => ({
+          question_id: q.id,
+          answer_content: answers[q.id] ?? {},
+        }))
+        .filter((item) => {
+          const c = item.answer_content;
+          return (
+            Boolean(c.selected_option) ||
+            Boolean(c.text?.trim()) ||
+            (c.numeric_value !== null && c.numeric_value !== undefined)
+          );
+        }),
+    };
+
+    submitExam.mutate(payload, {
+      onSuccess: () => {
+        toast.success("پاسخ‌های شما با موفقیت ثبت و در تاریخچه ذخیره شد");
+        navigate("/student/history", { replace: true });
+      },
+      onError: (err) => {
+        toast.error(err instanceof ApiError ? err.detail : "خطا در ارسال پاسخ‌ها");
+      },
+    });
+  }
+
+  if (unlockExam.isPending && !needsPassword && !unlocked && !accessDeniedMessage) {
+    return <LoadingState label="در حال بررسی دسترسی و بارگذاری آزمون..." />;
+  }
+
+  if (accessDeniedMessage) {
+    return (
+      <div className="mx-auto max-w-lg py-10">
+        <Card className="border-destructive/40">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              عدم امکان دسترسی به آزمون
+            </CardTitle>
+            <CardDescription>{accessDeniedMessage}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button asChild>
+              <Link to="/connections">ارتباط با معلم</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to="/student/exams">بازگشت به آزمون‌های من</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (needsPassword) {
+    return (
+      <div className="mx-auto max-w-md py-10">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Lock className="h-5 w-5 text-primary" />
+              آزمون محافظت‌شده با رمز
+            </CardTitle>
+            <CardDescription>
+              برای ورود به این آزمون، رمزی که معلم در اختیارتان گذاشته را وارد کنید.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleUnlockWithPassword} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="exam-pass">رمز ورود به آزمون</Label>
+                <Input
+                  id="exam-pass"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoFocus
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={unlockExam.isPending}>
+                {unlockExam.isPending ? "در حال بررسی..." : "ورود و شروع آزمون"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!unlocked) return null;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        title={unlocked.title}
+        description={`معلم: ${unlocked.teacher_name} • ${unlocked.questions.length} سؤال`}
+        actions={
+          <div className="flex items-center gap-2">
+            {remainingSeconds !== null && (
+              <Badge
+                variant={remainingSeconds <= 60 ? "destructive" : "default"}
+                className="gap-1.5 px-3 py-1.5 text-sm"
+              >
+                <Clock className="h-4 w-4" />
+                <span dir="ltr">{formatRemainingSeconds(remainingSeconds)}</span>
+              </Badge>
+            )}
+            {unlocked.already_submitted && (
+              <Badge variant="success" className="gap-1 px-3 py-1.5">
+                <CheckCircle2 className="h-4 w-4" />
+                ارسال‌شده
+              </Badge>
+            )}
+          </div>
+        }
+      />
+
+      {unlocked.already_submitted && (
+        <Card className="border-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-950/20">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-sm font-medium">
+              پاسخ‌های شما قبلاً برای این آزمون ثبت نهایی شده است.
+            </p>
+            <Button size="sm" asChild>
+              <Link to="/student/history">مشاهده در تاریخچه آزمون‌ها</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {unlocked.questions.map((q, index) => {
+          const current = answers[q.id] ?? {};
+          const disabled = unlocked.already_submitted || submitExam.isPending;
+
+          return (
+            <Card key={q.id}>
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-muted-foreground">
+                    سؤال {index + 1}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="outline">{questionTypeLabel(q.question_type)}</Badge>
+                    <Badge variant="secondary">{q.max_score} نمره</Badge>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <QuestionContentWithImage questionText={q.question_text} image={q.image} />
+
+                {q.question_type === "multiple_choice" && q.options && (
+                  <div className="space-y-2">
+                    {q.options.map((opt) => (
+                      <label
+                        key={opt}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-md border p-2.5 text-sm hover:bg-accent"
+                      >
+                        <input
+                          type="radio"
+                          name={`q-${q.id}`}
+                          disabled={disabled}
+                          checked={current.selected_option === opt}
+                          onChange={() => updateAnswer(q.id, { selected_option: opt })}
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                {q.question_type === "true_false" && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { value: "true", label: "صحیح" },
+                      { value: "false", label: "غلط" },
+                    ].map((opt) => (
+                      <label
+                        key={opt.value}
+                        className="flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-sm hover:bg-accent"
+                      >
+                        <input
+                          type="radio"
+                          name={`q-${q.id}`}
+                          disabled={disabled}
+                          checked={current.selected_option === opt.value}
+                          onChange={() => updateAnswer(q.id, { selected_option: opt.value })}
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                {q.question_type === "numeric" && (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      step="any"
+                      disabled={disabled}
+                      placeholder="پاسخ عددی خود را بنویسید..."
+                      value={
+                        current.numeric_value !== null && current.numeric_value !== undefined
+                          ? String(current.numeric_value)
+                          : ""
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateAnswer(q.id, {
+                          numeric_value: val === "" ? null : Number(val),
+                          unit: q.unit ?? undefined,
+                        });
+                      }}
+                    />
+                    {q.unit && <Badge variant="outline">{q.unit}</Badge>}
+                  </div>
+                )}
+
+                {q.question_type === "short_answer" && (
+                  <Input
+                    disabled={disabled}
+                    placeholder="پاسخ کوتاه..."
+                    value={current.text ?? ""}
+                    onChange={(e) => updateAnswer(q.id, { text: e.target.value })}
+                  />
+                )}
+
+                {q.question_type === "essay" && (
+                  <Textarea
+                    rows={4}
+                    disabled={disabled}
+                    placeholder="پاسخ تشریحی خود را کامل بنویسید..."
+                    value={current.text ?? ""}
+                    onChange={(e) => updateAnswer(q.id, { text: e.target.value })}
+                  />
+                )}
+              </CardContent>
+            </Card>
+          );
+        })}
+
+        {!unlocked.already_submitted && (
+          <div className="flex justify-end">
+            <Button type="submit" size="lg" disabled={submitExam.isPending} className="gap-2">
+              <Send className="h-4 w-4" />
+              {submitExam.isPending ? "در حال ثبت نهایی..." : "ثبت نهایی پاسخ‌های آزمون"}
+            </Button>
+          </div>
+        )}
+      </form>
+    </div>
+  );
+}

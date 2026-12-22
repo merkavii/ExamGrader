@@ -3,10 +3,26 @@
 // * ==============================================================================
 
 import { useRef, useState } from "react";
-import type { ChangeEvent } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, FileArchive, FileSpreadsheet, FileText, ImageIcon, Printer, UserPlus } from "lucide-react";
+import {
+  Clock,
+  Copy,
+  Download,
+  FileArchive,
+  FileSpreadsheet,
+  FileText,
+  ImageIcon,
+  Lock,
+  Pencil,
+  Plus,
+  Printer,
+  Settings,
+  Trash2,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ApiError } from "@/api/client";
 import { examsApi } from "@/api/exams";
@@ -23,12 +39,21 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { PageHeader } from "@/components/common/PageHeader";
 import { QuestionContentWithImage, QuestionImageEditor } from "@/components/common/QuestionImageBlock";
+import { QuestionFormDialog } from "@/components/exams/QuestionFormDialog";
 import {
   GradingMethodBadge,
   GradingStatusBadge,
   questionTypeLabel,
 } from "@/components/common/StatusBadges";
-import { useExam, usePrintableExamPreview, useUpdateQuestionImage } from "@/hooks/useExams";
+import { useClasses } from "@/hooks/useClasses";
+import {
+  useDeleteExam,
+  useDeleteQuestion,
+  useExam,
+  usePrintableExamPreview,
+  useUpdateExam,
+  useUpdateQuestionImage,
+} from "@/hooks/useExams";
 import { useStudents } from "@/hooks/useStudents";
 import { useImportAnswersCsv, useSheetStatuses } from "@/hooks/useSheets";
 import {
@@ -39,20 +64,102 @@ import {
   useGradeSingleSheet,
 } from "@/hooks/useGrading";
 import { useExamAnalytics } from "@/hooks/useAnalytics";
-import type { Question, QuestionImage, SheetProcessingItem } from "@/types/domain";
+import type { Exam, Question, QuestionImage, SheetProcessingItem } from "@/types/domain";
 
 export function ExamDetailPage() {
   const { examId } = useParams<{ examId: string }>();
+  const navigate = useNavigate();
   const { data: exam, isLoading, isError, error } = useExam(examId);
+  const { data: classes } = useClasses();
+  const deleteExam = useDeleteExam();
 
   if (isLoading) return <LoadingState />;
   if (isError) return <ErrorState error={error} />;
   if (!exam || !examId) return null;
 
+  const targetClassName = exam.target_class_id
+    ? classes?.find((c) => c.id === exam.target_class_id)?.name
+    : null;
+
+  async function copyShareLink() {
+    if (!exam) return;
+    const url = `${window.location.origin}/exam-portal/${exam.share_token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("لینک یکتای آزمون برای دانش‌آموزان کپی شد");
+    } catch {
+      toast.info(url);
+    }
+  }
+
+  function handleDeleteExam() {
+    if (!exam) return;
+    if (
+      !window.confirm(
+        `آیا از حذف آزمون «${exam.title}» مطمئن هستید؟ (اگر دانش‌آموزی در این آزمون شرکت کرده باشد، تاریخچه او حفظ می‌شود.)`
+      )
+    ) {
+      return;
+    }
+    deleteExam.mutate(exam.id, {
+      onSuccess: () => {
+        toast.success("آزمون حذف شد");
+        navigate("/exams");
+      },
+      onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در حذف آزمون"),
+    });
+  }
+
   return (
     <div>
       <div className="no-print">
-        <PageHeader title={exam.title} description={`${exam.questions.length} سؤال`} />
+        <PageHeader
+          title={exam.title}
+          description={`${exam.questions.length} سؤال`}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="sm" onClick={copyShareLink}>
+                <Copy className="h-4 w-4" />
+                کپی لینک یکتا
+              </Button>
+              <ExamSettingsDialog exam={exam} />
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={handleDeleteExam}
+                disabled={deleteExam.isPending}
+              >
+                <Trash2 className="h-4 w-4" />
+                حذف آزمون
+              </Button>
+            </div>
+          }
+        />
+
+        <div className="mb-4 flex flex-wrap gap-2">
+          {exam.duration_minutes && (
+            <Badge variant="outline" className="gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              زمان: {exam.duration_minutes} دقیقه
+            </Badge>
+          )}
+          {exam.has_password ? (
+            <Badge variant="outline" className="gap-1">
+              <Lock className="h-3.5 w-3.5" />
+              محافظت‌شده با رمز
+            </Badge>
+          ) : (
+            <Badge variant="secondary">بدون رمز ورود</Badge>
+          )}
+          {targetClassName ? (
+            <Badge variant="outline" className="gap-1">
+              <Users className="h-3.5 w-3.5" />
+              مخصوص کلاس: {targetClassName}
+            </Badge>
+          ) : (
+            <Badge variant="secondary">آزاد برای همه دانش‌آموزان متصل‌شده</Badge>
+          )}
+        </div>
       </div>
 
       <Tabs defaultValue="questions">
@@ -88,38 +195,204 @@ export function ExamDetailPage() {
   );
 }
 
+function ExamSettingsDialog({ exam }: { exam: Exam }) {
+  const { data: classes } = useClasses();
+  const updateExam = useUpdateExam(exam.id);
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState(exam.title);
+  const [durationMinutes, setDurationMinutes] = useState(
+    exam.duration_minutes ? String(exam.duration_minutes) : ""
+  );
+  const [targetClassId, setTargetClassId] = useState(exam.target_class_id ?? "all");
+  const [accessPassword, setAccessPassword] = useState("");
+  const [clearPassword, setClearPassword] = useState(false);
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (next) {
+      setTitle(exam.title);
+      setDurationMinutes(exam.duration_minutes ? String(exam.duration_minutes) : "");
+      setTargetClassId(exam.target_class_id ?? "all");
+      setAccessPassword("");
+      setClearPassword(false);
+    }
+  }
+
+  function handleSave(e: FormEvent) {
+    e.preventDefault();
+    const parsedDur = durationMinutes.trim() ? Number(durationMinutes) : null;
+    updateExam.mutate(
+      {
+        title: title.trim() || undefined,
+        duration_minutes: parsedDur && Number.isFinite(parsedDur) ? parsedDur : null,
+        clear_duration: !durationMinutes.trim(),
+        target_class_id: targetClassId !== "all" ? targetClassId : null,
+        clear_target_class: targetClassId === "all",
+        access_password: accessPassword.trim() ? accessPassword.trim() : null,
+        clear_password: clearPassword,
+      },
+      {
+        onSuccess: () => {
+          toast.success("تنظیمات آزمون به‌روزرسانی شد");
+          setOpen(false);
+        },
+        onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در ویرایش آزمون"),
+      }
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Settings className="h-4 w-4" />
+          ویرایش آزمون
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>ویرایش و تنظیمات دسترسی آزمون</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>عنوان آزمون</Label>
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} required />
+          </div>
+          <div className="space-y-1.5">
+            <Label>زمان آزمون (دقیقه - خالی بگذارید تا نامحدود شود)</Label>
+            <Input
+              type="number"
+              min={1}
+              max={600}
+              value={durationMinutes}
+              onChange={(e) => setDurationMinutes(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>محدودیت کلاس</Label>
+            <Select value={targetClassId} onValueChange={setTargetClassId}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">همه دانش‌آموزان متصل‌شده</SelectItem>
+                {classes?.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    فقط کلاس: {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>رمز ورود جدید (خالی = بدون تغییر)</Label>
+            <Input
+              value={accessPassword}
+              onChange={(e) => {
+                setAccessPassword(e.target.value);
+                if (e.target.value) setClearPassword(false);
+              }}
+              placeholder={exam.has_password ? "برای تغییر رمز، رمز جدید بنویسید" : "افزودن رمز جدید"}
+            />
+            {exam.has_password && (
+              <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={clearPassword}
+                  onChange={(e) => setClearPassword(e.target.checked)}
+                />
+                حذف رمز فعلی آزمون
+              </label>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="submit" disabled={updateExam.isPending}>
+              {updateExam.isPending ? "در حال ذخیره..." : "ذخیره تغییرات"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // * --------------------------------- تب سؤال‌ها ---------------------------------
 
 function QuestionsTab({ examId, questions }: { examId: string; questions: Question[] }) {
-  if (questions.length === 0) {
-    return <EmptyState title="هنوز سؤالی به این آزمون اضافه نشده" />;
+  const deleteQuestion = useDeleteQuestion(examId);
+
+  function handleDeleteQuestion(questionId: string) {
+    if (!window.confirm("آیا از حذف این سؤال مطمئن هستید؟")) return;
+    deleteQuestion.mutate(questionId, {
+      onSuccess: () => toast.success("سؤال حذف شد"),
+      onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در حذف سؤال"),
+    });
   }
+
   return (
     <div className="space-y-3">
-      {questions.map((question, index) => (
-        <Card key={question.id}>
-          <CardContent className="flex items-start justify-between gap-4 p-4">
-            <div className="min-w-0 flex-1 space-y-2">
-              <QuestionContentWithImage
-                questionText={question.question_text}
-                image={question.image}
-                prefix={`${index + 1}.`}
-              />
-              {question.options && (
-                <p className="text-sm text-muted-foreground">
-                  گزینه‌ها: {question.options.join("، ")}
-                </p>
-              )}
-            </div>
-            <div className="flex shrink-0 flex-col items-end gap-1.5">
-              <Badge variant="outline">{questionTypeLabel(question.question_type)}</Badge>
-              <Badge variant="secondary">{question.max_score} نمره</Badge>
-              {question.topic && <Badge variant="success">{question.topic}</Badge>}
-              <QuestionImageDialog examId={examId} question={question} />
-            </div>
-          </CardContent>
-        </Card>
-      ))}
+      <div className="flex justify-end">
+        <QuestionFormDialog
+          examId={examId}
+          trigger={
+            <Button size="sm">
+              <Plus className="h-4 w-4" />
+              افزودن سؤال جدید
+            </Button>
+          }
+        />
+      </div>
+
+      {questions.length === 0 ? (
+        <EmptyState title="هنوز سؤالی به این آزمون اضافه نشده" />
+      ) : (
+        questions.map((question, index) => (
+          <Card key={question.id}>
+            <CardContent className="flex items-start justify-between gap-4 p-4">
+              <div className="min-w-0 flex-1 space-y-2">
+                <QuestionContentWithImage
+                  questionText={question.question_text}
+                  image={question.image}
+                  prefix={`${index + 1}.`}
+                />
+                {question.options && (
+                  <p className="text-sm text-muted-foreground">
+                    گزینه‌ها: {question.options.join("، ")}
+                  </p>
+                )}
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                <Badge variant="outline">{questionTypeLabel(question.question_type)}</Badge>
+                <Badge variant="secondary">{question.max_score} نمره</Badge>
+                {question.topic && <Badge variant="success">{question.topic}</Badge>}
+                <div className="flex flex-wrap items-center justify-end gap-1">
+                  <QuestionImageDialog examId={examId} question={question} />
+                  <QuestionFormDialog
+                    examId={examId}
+                    question={question}
+                    trigger={
+                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs">
+                        <Pencil className="h-3.5 w-3.5" />
+                        ویرایش
+                      </Button>
+                    }
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                    onClick={() => handleDeleteQuestion(question.id)}
+                    disabled={deleteQuestion.isPending}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    حذف
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))
+      )}
     </div>
   );
 }

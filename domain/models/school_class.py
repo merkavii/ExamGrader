@@ -18,3 +18,4 @@ class SchoolClass(BaseModel):
 
     # ? اختیاری - برای تفکیک کلاس‌های هم‌نام در سال‌های تحصیلی مختلف.
     academic_year: str | None = Field(default=None)
+    owner_teacher_id: str | None = Field(default=None)

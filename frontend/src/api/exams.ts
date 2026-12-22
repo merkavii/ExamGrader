@@ -10,7 +10,12 @@ import type {
   QuestionImage,
   UploadedQuestionImage,
 } from "@/types/domain";
-import type { ExamCreateRequest, QuestionCreateRequest } from "@/types/requests";
+import type {
+  ExamCreateRequest,
+  ExamUpdateRequest,
+  QuestionCreateRequest,
+  QuestionUpdateRequest,
+} from "@/types/requests";
 
 export interface PrintableExamParams {
   pageSize?: "a4" | "a5" | "letter";
@@ -36,12 +41,18 @@ function buildPrintableQuery(params: PrintableExamParams): string {
 }
 
 export const examsApi = {
-  list: () => apiRequest<Exam[]>("/exams"),
+  list: (q?: string) =>
+    apiRequest<Exam[]>("/exams", {
+      params: { q: q?.trim() ? q.trim() : undefined },
+    }),
 
   get: (examId: string) => apiRequest<Exam>(`/exams/${examId}`),
 
   create: (payload: ExamCreateRequest) =>
     apiRequest<Exam>("/exams", { method: "POST", body: payload }),
+
+  update: (examId: string, payload: ExamUpdateRequest) =>
+    apiRequest<Exam>(`/exams/${examId}`, { method: "PATCH", body: payload }),
 
   delete: (examId: string) =>
     apiRequest<void>(`/exams/${examId}`, { method: "DELETE" }),
@@ -53,6 +64,17 @@ export const examsApi = {
     apiRequest<Question>(`/exams/${examId}/questions`, {
       method: "POST",
       body: payload,
+    }),
+
+  updateQuestion: (examId: string, questionId: string, payload: QuestionUpdateRequest) =>
+    apiRequest<Question>(`/exams/${examId}/questions/${questionId}`, {
+      method: "PATCH",
+      body: payload,
+    }),
+
+  deleteQuestion: (examId: string, questionId: string) =>
+    apiRequest<void>(`/exams/${examId}/questions/${questionId}`, {
+      method: "DELETE",
     }),
 
   uploadQuestionImage: (imageFile: File) => {

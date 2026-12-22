@@ -91,6 +91,12 @@ export interface Exam {
   title: string;
   questions: Question[];
   created_at: string;
+  owner_teacher_id?: string | null;
+  target_class_id?: string | null;
+  duration_minutes?: number | null;
+  share_token: string;
+  has_password: boolean;
+  is_deleted: boolean;
 }
 
 // * ---------------------------------- Student / Class ----------------------------------
@@ -99,6 +105,7 @@ export interface SchoolClass {
   id: string;
   name: string;
   academic_year?: string | null;
+  owner_teacher_id?: string | null;
 }
 
 export interface Student {
@@ -106,6 +113,8 @@ export interface Student {
   full_name: string;
   student_code?: string | null;
   class_id?: string | null;
+  user_id?: string | null;
+  username?: string | null;
 }
 
 export interface AnswerContent {
@@ -346,4 +355,123 @@ export interface PrintableExamPreview {
   dpi: number;
   page_count: number;
   pages: PrintablePagePreview[];
+}
+
+// * ---------------------- Auth, Connections & Student Portal ----------------------
+
+export type UserRole = "teacher" | "student";
+export type ConnectionStatus = "pending" | "accepted" | "rejected";
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  user_code: string;
+  full_name: string;
+  role: UserRole;
+  bio?: string | null;
+  created_at: string;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+  user: UserProfile;
+}
+
+export interface TeacherStudentConnection {
+  id: string;
+  teacher_id: string;
+  student_id: string;
+  requester_id: string;
+  status: ConnectionStatus;
+  created_at: string;
+  responded_at?: string | null;
+}
+
+export interface ConnectionSummary {
+  id: string;
+  status: ConnectionStatus;
+  direction: "incoming" | "outgoing";
+  created_at: string;
+  responded_at?: string | null;
+  peer: UserProfile;
+}
+
+export interface SanitizedQuestion {
+  id: string;
+  exam_id: string;
+  question_text: string;
+  question_type: QuestionType;
+  max_score: number;
+  options?: string[] | null;
+  unit?: string | null;
+  image?: QuestionImage | null;
+  topic?: string | null;
+}
+
+export interface StudentExamListItem {
+  exam_id: string;
+  title: string;
+  teacher_id?: string | null;
+  teacher_name: string;
+  teacher_username?: string | null;
+  target_class_id?: string | null;
+  target_class_name?: string | null;
+  duration_minutes?: number | null;
+  has_password: boolean;
+  share_token: string;
+  question_count: number;
+  total_score: number;
+  attempt_status: "not_started" | "in_progress" | "submitted";
+  is_graded: boolean;
+  graded_score?: number | null;
+  max_total_score?: number | null;
+}
+
+export interface UnlockedExam {
+  exam_id: string;
+  title: string;
+  teacher_name: string;
+  duration_minutes?: number | null;
+  started_at: string;
+  expires_at?: string | null;
+  already_submitted: boolean;
+  questions: SanitizedQuestion[];
+  existing_answers: Record<string, AnswerContent>;
+}
+
+export interface StudentHistoryItem {
+  exam_id: string;
+  exam_title: string;
+  teacher_name: string;
+  started_at: string;
+  submitted_at?: string | null;
+  attempt_status: string;
+  is_graded: boolean;
+  total_score?: number | null;
+  max_total_score?: number | null;
+  percentage?: number | null;
+  needs_review_count: number;
+}
+
+export interface StudentQuestionResultItem {
+  question_id: string;
+  question_text: string;
+  question_type: QuestionType;
+  image?: QuestionImage | null;
+  student_answer?: AnswerContent | null;
+  score: number;
+  max_score: number;
+  status: GradingStatus;
+  reasoning: string;
+}
+
+export interface StudentExamResultDetail {
+  exam_id: string;
+  exam_title: string;
+  teacher_name: string;
+  total_score: number;
+  max_total_score: number;
+  percentage: number;
+  items: StudentQuestionResultItem[];
 }

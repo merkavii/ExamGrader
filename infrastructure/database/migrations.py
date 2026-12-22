@@ -1,7 +1,8 @@
 # * ==============================================================================
 # *                          Database Migrations
 # * ==============================================================================
-# ? مهاجرت ایمن و idempotent برای ارتقای جدول‌های موجود SQLite بدون حذف داده‌ها.
+
+import secrets
 
 from sqlalchemy import Engine, text
 
@@ -16,6 +17,55 @@ def run_migrations(engine: Engine) -> None:
         return
 
     with engine.begin() as conn:
+        exam_cols = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(exams)")).fetchall()
+        }
+        if "owner_teacher_id" not in exam_cols:
+            conn.execute(text("ALTER TABLE exams ADD COLUMN owner_teacher_id VARCHAR"))
+        if "target_class_id" not in exam_cols:
+            conn.execute(text("ALTER TABLE exams ADD COLUMN target_class_id VARCHAR"))
+        if "duration_minutes" not in exam_cols:
+            conn.execute(text("ALTER TABLE exams ADD COLUMN duration_minutes INTEGER"))
+        if "share_token" not in exam_cols:
+            conn.execute(text("ALTER TABLE exams ADD COLUMN share_token VARCHAR"))
+        if "access_password_hash" not in exam_cols:
+            conn.execute(text("ALTER TABLE exams ADD COLUMN access_password_hash VARCHAR"))
+        if "is_deleted" not in exam_cols:
+            conn.execute(text("ALTER TABLE exams ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0"))
+
+        # ? برای آزمون‌های قدیمی بدون share_token یک توکن یکتا تولید می‌کنیم
+        missing_tokens = conn.execute(
+            text("SELECT id FROM exams WHERE share_token IS NULL OR share_token = ''")
+        ).fetchall()
+        for (exam_id,) in missing_tokens:
+            conn.execute(
+                text("UPDATE exams SET share_token = :tok WHERE id = :eid"),
+                {"tok": secrets.token_urlsafe(8), "eid": exam_id},
+            )
+        conn.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_exams_share_token_idx "
+                "ON exams (share_token)"
+            )
+        )
+
+        class_cols = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(classes)")).fetchall()
+        }
+        if "owner_teacher_id" not in class_cols:
+            conn.execute(text("ALTER TABLE classes ADD COLUMN owner_teacher_id VARCHAR"))
+
+        student_cols = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(students)")).fetchall()
+        }
+        if "user_id" not in student_cols:
+            conn.execute(text("ALTER TABLE students ADD COLUMN user_id VARCHAR"))
+        if "username" not in student_cols:
+            conn.execute(text("ALTER TABLE students ADD COLUMN username VARCHAR"))
+
         q_cols = {
             row[1]
             for row in conn.execute(text("PRAGMA table_info(questions)")).fetchall()
@@ -34,7 +84,6 @@ def run_migrations(engine: Engine) -> None:
         if "source_metadata" not in cols:
             conn.execute(text("ALTER TABLE student_answers ADD COLUMN source_metadata JSON"))
 
-        # ? حذف رکوردهای تکراری قدیمی قبل از ایجاد UNIQUE INDEX تا migration روی DB های قبلی نشکند
         conn.execute(
             text(
                 """

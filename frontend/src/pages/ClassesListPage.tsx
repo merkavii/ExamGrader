@@ -6,7 +6,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -19,14 +19,15 @@ import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 
 export function ClassesListPage() {
-  const { data: classes, isLoading, isError, error } = useClasses();
+  const [search, setSearch] = useState("");
+  const { data: classes, isLoading, isError, error } = useClasses(search);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
     <div>
       <PageHeader
         title="مدیریت کلاس‌ها"
-        description="کلاس‌ها یا گروه‌های آموزشی خود را مدیریت کنید"
+        description="کلاس‌ها یا گروه‌های آموزشی خود را بسازید، جست‌وجو کنید و دانش‌آموزان را در آن‌ها قرار دهید"
         actions={
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
@@ -40,11 +41,28 @@ export function ClassesListPage() {
         }
       />
 
+      <div className="relative mb-4 max-w-sm">
+        <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          placeholder="جست‌وجو در نام کلاس..."
+          className="pr-9"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
       {isLoading && <LoadingState />}
       {isError && <ErrorState error={error} />}
 
       {classes && classes.length === 0 && (
-        <EmptyState title="هنوز کلاسی ثبت نشده" description="اولین کلاس را با دکمه «کلاس جدید» بسازید." />
+        <EmptyState
+          title={search.trim() ? "کلاسی با این نام یافت نشد" : "هنوز کلاسی ثبت نشده"}
+          description={
+            search.trim()
+              ? "عبارت جست‌وجو را تغییر دهید."
+              : "اولین کلاس را با دکمه «کلاس جدید» بسازید."
+          }
+        />
       )}
 
       {classes && classes.length > 0 && (

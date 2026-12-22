@@ -8,6 +8,7 @@
 
 import base64
 import re
+import secrets
 import uuid
 from datetime import datetime, timezone
 from typing import Literal
@@ -145,9 +146,14 @@ class Exam(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     title: str = Field(min_length=1)
     questions: list[Question] = Field(default_factory=list)
+    owner_teacher_id: str | None = None
+    target_class_id: str | None = None
+    duration_minutes: int | None = Field(default=None, ge=1, le=600)
+    share_token: str = Field(default_factory=lambda: secrets.token_urlsafe(8))
+    has_password: bool = False
+    is_deleted: bool = False
 
     # ? زمان ساخت آزمون - برای مرتب‌سازی زمانی در تحلیل روند پیشرفت دانش‌آموز
-    # ? (فاز Analytics آینده). خودکار در لحظه ساخت پر می‌شود، معلم آن را وارد نمی‌کند.
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     @property

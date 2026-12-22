@@ -6,8 +6,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { studentsApi } from "@/api/students";
 import type { StudentCreateRequest } from "@/types/requests";
 
-export function useStudents() {
-  return useQuery({ queryKey: ["students"], queryFn: studentsApi.list });
+export function useStudents(q?: string) {
+  return useQuery({
+    queryKey: ["students", q ?? ""],
+    queryFn: () => studentsApi.list(q),
+  });
 }
 
 export function useStudent(studentId: string | undefined) {

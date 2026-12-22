@@ -1,0 +1,385 @@
+# * ==============================================================================
+# *            User, Connection & ExamAttempt SQL Repositories
+# * ==============================================================================
+
+from datetime import datetime, timezone
+import uuid
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from domain.models.user import (
+    ConnectionStatus,
+    ConnectionSummary,
+    ExamAttempt,
+    TeacherStudentConnection,
+    UserProfile,
+    UserRole,
+    generate_user_code,
+    normalize_username,
+)
+from infrastructure.database.mappers import (
+    attempt_from_orm,
+    connection_from_orm,
+    user_from_orm,
+)
+from infrastructure.database.models import (
+    ConnectionORM,
+    ExamAttemptORM,
+    StudentORM,
+    UserORM,
+)
+from security.auth import hash_password, verify_password
+
+
+class DuplicateUsernameError(ValueError):
+    pass
+
+
+class InvalidConnectionError(ValueError):
+    pass
+
+
+class SqlUserRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def create_user(
+        self,
+        username: str,
+        full_name: str,
+        role: UserRole,
+        password: str,
+        bio: str | None = None,
+    ) -> UserProfile:
+        clean_username = normalize_username(username)
+        existing = self._session.scalars(
+            select(UserORM).where(UserORM.username == clean_username)
+        ).first()
+        if existing:
+            raise DuplicateUsernameError("این یوزرنیم قبلاً ثبت شده است.")
+
+        # تولید کد یکتای ۶ تا ۸ رقمی (۸ رقمی)
+        user_code = generate_user_code(8)
+        while self._session.scalars(
+            select(UserORM).where(UserORM.user_code == user_code)
+        ).first():
+            user_code = generate_user_code(8)
+
+        user_id = str(uuid.uuid4())
+        now = datetime.now(timezone.utc)
+        orm_user = UserORM(
+            id=user_id,
+            username=clean_username,
+            user_code=user_code,
+            full_name=full_name.strip(),
+            role=role.value,
+            password_hash=hash_password(password),
+            bio=bio.strip() if bio else None,
+            created_at=now,
+        )
+        self._session.add(orm_user)
+
+        if role == UserRole.STUDENT:
+            # ? اتصال مستقیم پروفایل دانش‌آموز به جدول students تا کل سیستم تصحیح و آنالیز کار کند
+            self._session.add(
+                StudentORM(
+                    id=user_id,
+                    full_name=full_name.strip(),
+                    student_code=user_code,
+                    user_id=user_id,
+                    username=clean_username,
+                )
+            )
+
+        self._session.commit()
+        return user_from_orm(orm_user)
+
+    def get_by_id(self, user_id: str) -> UserProfile | None:
+        orm_user = self._session.get(UserORM, user_id)
+        return user_from_orm(orm_user) if orm_user else None
+
+    def get_by_identifier(self, identifier: str) -> UserProfile | None:
+        raw = identifier.strip()
+        if not raw:
+            return None
+        if raw.isdigit():
+            orm_user = self._session.scalars(
+                select(UserORM).where(UserORM.user_code == raw)
+            ).first()
+            if orm_user:
+                return user_from_orm(orm_user)
+        try:
+            clean_u = normalize_username(raw)
+        except ValueError:
+            return None
+        orm_user = self._session.scalars(
+            select(UserORM).where(UserORM.username == clean_u)
+        ).first()
+        return user_from_orm(orm_user) if orm_user else None
+
+    def verify_credentials(self, identifier: str, password: str) -> UserProfile | None:
+        raw = identifier.strip()
+        if not raw:
+            return None
+        orm_user = None
+        if raw.isdigit():
+            orm_user = self._session.scalars(
+                select(UserORM).where(UserORM.user_code == raw)
+            ).first()
+        if orm_user is None:
+            try:
+                clean_u = normalize_username(raw)
+                orm_user = self._session.scalars(
+                    select(UserORM).where(UserORM.username == clean_u)
+                ).first()
+            except ValueError:
+                return None
+        if not orm_user or not verify_password(password, orm_user.password_hash):
+            return None
+        return user_from_orm(orm_user)
+
+    def update_profile(
+        self, user_id: str, full_name: str | None = None, bio: str | None = None
+    ) -> UserProfile | None:
+        orm_user = self._session.get(UserORM, user_id)
+        if not orm_user:
+            return None
+        if full_name is not None and full_name.strip():
+            orm_user.full_name = full_name.strip()
+            if orm_user.role == UserRole.STUDENT.value:
+                orm_student = self._session.get(StudentORM, user_id)
+                if orm_student:
+                    orm_student.full_name = orm_user.full_name
+        if bio is not None:
+            orm_user.bio = bio.strip() or None
+        self._session.commit()
+        return user_from_orm(orm_user)
+
+    def search_users(
+        self, query: str, role: UserRole | None = None, limit: int = 20
+    ) -> list[UserProfile]:
+        cleaned = query.strip().lstrip("@").lower()
+        stmt = select(UserORM)
+        if role is not None:
+            stmt = stmt.where(UserORM.role == role.value)
+        if cleaned:
+            pattern = f"%{cleaned}%"
+            stmt = stmt.where(
+                or_(
+                    UserORM.username.ilike(pattern),
+                    UserORM.user_code.ilike(pattern),
+                    UserORM.full_name.ilike(pattern),
+                )
+            )
+        orm_users = self._session.scalars(stmt.limit(limit)).all()
+        return [user_from_orm(u) for u in orm_users]
+
+
+class SqlConnectionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def request_connection(
+        self, requester: UserProfile, target: UserProfile
+    ) -> TeacherStudentConnection:
+        if requester.id == target.id:
+            raise InvalidConnectionError("نمی‌توانید به خودتان درخواست ارتباط بدهید.")
+
+        # ! قانون صریح: فقط ارتباط معلم <-> دانش‌آموز مجاز است؛ دانش‌آموز با دانش‌آموز ممنوع است
+        if requester.role == target.role:
+            if requester.role == UserRole.STUDENT:
+                raise InvalidConnectionError(
+                    "در حال حاضر امکان ارسال درخواست دوستی بین دانش‌آموز و دانش‌آموز وجود ندارد."
+                )
+            raise InvalidConnectionError(
+                "درخواست ارتباط فقط بین معلم و دانش‌آموز امکان‌پذیر است."
+            )
+
+        teacher_id = requester.id if requester.role == UserRole.TEACHER else target.id
+        student_id = requester.id if requester.role == UserRole.STUDENT else target.id
+
+        existing = self._session.scalars(
+            select(ConnectionORM).where(
+                ConnectionORM.teacher_id == teacher_id,
+                ConnectionORM.student_id == student_id,
+            )
+        ).first()
+
+        now = datetime.now(timezone.utc)
+        if existing:
+            if existing.status == ConnectionStatus.ACCEPTED.value:
+                raise InvalidConnectionError("این ارتباط از قبل برقرار است.")
+            if existing.status == ConnectionStatus.PENDING.value:
+                raise InvalidConnectionError("درخواست ارتباط قبلاً ارسال شده و در انتظار تأیید است.")
+            existing.status = ConnectionStatus.PENDING.value
+            existing.requester_id = requester.id
+            existing.updated_at = now
+            self._session.commit()
+            return connection_from_orm(existing)
+
+        conn = ConnectionORM(
+            id=str(uuid.uuid4()),
+            teacher_id=teacher_id,
+            student_id=student_id,
+            requester_id=requester.id,
+            status=ConnectionStatus.PENDING.value,
+            created_at=now,
+            updated_at=None,
+        )
+        self._session.add(conn)
+        self._session.commit()
+        return connection_from_orm(conn)
+
+    def respond(
+        self, connection_id: str, acting_user_id: str, accept: bool
+    ) -> TeacherStudentConnection:
+        conn = self._session.get(ConnectionORM, connection_id)
+        if not conn:
+            raise InvalidConnectionError("درخواست ارتباط یافت نشد.")
+        if acting_user_id not in (conn.teacher_id, conn.student_id):
+            raise InvalidConnectionError("شما دسترسی به این درخواست ندارید.")
+        if accept and conn.requester_id == acting_user_id:
+            raise InvalidConnectionError("فقط گیرنده درخواست می‌تواند آن را تأیید کند.")
+
+        conn.status = (
+            ConnectionStatus.ACCEPTED.value if accept else ConnectionStatus.REJECTED.value
+        )
+        conn.updated_at = datetime.now(timezone.utc)
+        self._session.commit()
+        return connection_from_orm(conn)
+
+    def list_for_user(self, user: UserProfile) -> list[ConnectionSummary]:
+        if user.role == UserRole.TEACHER:
+            rows = self._session.scalars(
+                select(ConnectionORM).where(ConnectionORM.teacher_id == user.id)
+            ).all()
+            peer_ids = [r.student_id for r in rows]
+        else:
+            rows = self._session.scalars(
+                select(ConnectionORM).where(ConnectionORM.student_id == user.id)
+            ).all()
+            peer_ids = [r.teacher_id for r in rows]
+
+        if not rows:
+            return []
+        peers = {
+            u.id: user_from_orm(u)
+            for u in self._session.scalars(
+                select(UserORM).where(UserORM.id.in_(peer_ids))
+            ).all()
+        }
+        summaries: list[ConnectionSummary] = []
+        for row in rows:
+            if row.status == ConnectionStatus.REJECTED.value:
+                continue
+            pid = row.student_id if user.role == UserRole.TEACHER else row.teacher_id
+            peer = peers.get(pid)
+            if not peer:
+                continue
+            summaries.append(
+                ConnectionSummary(
+                    id=row.id,
+                    status=row.status,
+                    requester_id=row.requester_id,
+                    created_at=row.created_at,
+                    peer=peer,
+                )
+            )
+        return summaries
+
+    def is_connected(self, teacher_id: str, student_id: str) -> bool:
+        row = self._session.scalars(
+            select(ConnectionORM).where(
+                ConnectionORM.teacher_id == teacher_id,
+                ConnectionORM.student_id == student_id,
+                ConnectionORM.status == ConnectionStatus.ACCEPTED.value,
+            )
+        ).first()
+        return row is not None
+
+    def list_connected_teacher_ids(self, student_id: str) -> list[str]:
+        return list(
+            self._session.scalars(
+                select(ConnectionORM.teacher_id).where(
+                    ConnectionORM.student_id == student_id,
+                    ConnectionORM.status == ConnectionStatus.ACCEPTED.value,
+                )
+            ).all()
+        )
+
+    def list_connected_student_ids(self, teacher_id: str) -> list[str]:
+        return list(
+            self._session.scalars(
+                select(ConnectionORM.student_id).where(
+                    ConnectionORM.teacher_id == teacher_id,
+                    ConnectionORM.status == ConnectionStatus.ACCEPTED.value,
+                )
+            ).all()
+        )
+
+
+class SqlExamAttemptRepository:
+    """تاریخچه غیرقابل حذف شرکت دانش‌آموزان در آزمون‌ها."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get_by_exam_and_student(
+        self, exam_id: str, student_id: str
+    ) -> ExamAttempt | None:
+        orm = self._session.scalars(
+            select(ExamAttemptORM).where(
+                ExamAttemptORM.exam_id == exam_id,
+                ExamAttemptORM.student_id == student_id,
+            )
+        ).first()
+        return attempt_from_orm(orm) if orm else None
+
+    def get_or_start(self, exam_id: str, student_id: str) -> ExamAttempt:
+        existing = self.get_by_exam_and_student(exam_id, student_id)
+        if existing:
+            return existing
+        orm = ExamAttemptORM(
+            id=str(uuid.uuid4()),
+            exam_id=exam_id,
+            student_id=student_id,
+            started_at=datetime.now(timezone.utc),
+            submitted_at=None,
+            status="in_progress",
+        )
+        self._session.add(orm)
+        self._session.commit()
+        return attempt_from_orm(orm)
+
+    def mark_submitted(self, exam_id: str, student_id: str) -> ExamAttempt:
+        orm = self._session.scalars(
+            select(ExamAttemptORM).where(
+                ExamAttemptORM.exam_id == exam_id,
+                ExamAttemptORM.student_id == student_id,
+            )
+        ).first()
+        now = datetime.now(timezone.utc)
+        if not orm:
+            orm = ExamAttemptORM(
+                id=str(uuid.uuid4()),
+                exam_id=exam_id,
+                student_id=student_id,
+                started_at=now,
+                submitted_at=now,
+                status="submitted",
+            )
+            self._session.add(orm)
+        else:
+            orm.submitted_at = orm.submitted_at or now
+            orm.status = "submitted"
+        self._session.commit()
+        return attempt_from_orm(orm)
+
+    def list_by_student(self, student_id: str) -> list[ExamAttempt]:
+        rows = self._session.scalars(
+            select(ExamAttemptORM)
+            .where(ExamAttemptORM.student_id == student_id)
+            .order_by(ExamAttemptORM.started_at.desc())
+        ).all()
+        return [attempt_from_orm(r) for r in rows]

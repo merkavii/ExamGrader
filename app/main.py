@@ -10,7 +10,18 @@ from fastapi.middleware.cors import CORSMiddleware
 import pytesseract
 import requests
 
-from app.routers import analytics, classes, exams, grading, review, sheets, students
+from app.routers import (
+    analytics,
+    auth,
+    classes,
+    connections,
+    exams,
+    grading,
+    review,
+    sheets,
+    student_portal,
+    students,
+)
 from config.settings import get_settings
 from infrastructure.database.session import init_db
 
@@ -32,6 +43,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
+app.include_router(connections.router)
+app.include_router(student_portal.router)
 app.include_router(classes.router)
 app.include_router(exams.router)
 app.include_router(students.router)

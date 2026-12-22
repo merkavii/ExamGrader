@@ -10,11 +10,18 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from PIL import Image, UnidentifiedImageError
 
-from app.dependencies import ExamRepositoryDep, ExamSheetRendererDep
+from app.dependencies import (
+    ExamRepositoryDep,
+    ExamSheetRendererDep,
+    SchoolClassRepositoryDep,
+    TeacherOrLegacyDep,
+)
 from app.schemas import (
     ExamCreateRequest,
+    ExamUpdateRequest,
     QuestionCreateRequest,
     QuestionImageUpdateRequest,
+    QuestionUpdateRequest,
     UploadedQuestionImageResponse,
 )
 from domain.models.exam import Exam, Question
@@ -24,28 +31,95 @@ from export.exam_sheet_renderer import (
 )
 from input.manual.manual_input_handler import build_question_from_manual_input
 from input.validation import InputValidationError, validate_image_upload
+from normalization.number_normalizer import normalize_unit
+from normalization.text_normalizer import normalize_text
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
 
+def _ensure_exam_access(exam: Exam, current_teacher) -> None:
+    if (
+        current_teacher is not None
+        and exam.owner_teacher_id is not None
+        and exam.owner_teacher_id != current_teacher.id
+    ):
+        raise HTTPException(status_code=403, detail="شما به این آزمون دسترسی ندارید.")
+
+
 @router.post("", response_model=Exam, status_code=201)
-def create_exam(request: ExamCreateRequest, exam_repository: ExamRepositoryDep) -> Exam:
-    exam = Exam(title=request.title)
-    exam_repository.save(exam)
-    return exam
+def create_exam(
+    request: ExamCreateRequest,
+    exam_repository: ExamRepositoryDep,
+    class_repository: SchoolClassRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> Exam:
+    if request.target_class_id and not class_repository.get_by_id(request.target_class_id):
+        raise HTTPException(status_code=404, detail="کلاس انتخاب‌شده یافت نشد.")
+
+    exam = Exam(
+        title=request.title.strip(),
+        owner_teacher_id=current_teacher.id if current_teacher else None,
+        target_class_id=request.target_class_id,
+        duration_minutes=request.duration_minutes,
+        has_password=bool(request.access_password and request.access_password.strip()),
+    )
+    exam_repository.save(exam, access_password=request.access_password)
+    return exam_repository.get_by_id(exam.id) or exam
 
 
 @router.get("", response_model=list[Exam])
-def list_exams(exam_repository: ExamRepositoryDep) -> list[Exam]:
-    return exam_repository.list_all()
+def list_exams(
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+    q: str = Query(default=""),
+) -> list[Exam]:
+    return exam_repository.list_all(
+        teacher_id=current_teacher.id if current_teacher else None,
+        query=q,
+    )
 
 
 @router.get("/{exam_id}", response_model=Exam)
-def get_exam(exam_id: str, exam_repository: ExamRepositoryDep) -> Exam:
+def get_exam(
+    exam_id: str,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> Exam:
     exam = exam_repository.get_by_id(exam_id)
     if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
     return exam
+
+
+@router.patch("/{exam_id}", response_model=Exam)
+def update_exam(
+    exam_id: str,
+    request: ExamUpdateRequest,
+    exam_repository: ExamRepositoryDep,
+    class_repository: SchoolClassRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> Exam:
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+
+    if request.target_class_id and not class_repository.get_by_id(request.target_class_id):
+        raise HTTPException(status_code=404, detail="کلاس انتخاب‌شده یافت نشد.")
+
+    updated = exam_repository.update_exam(
+        exam_id=exam_id,
+        title=request.title,
+        duration_minutes=request.duration_minutes,
+        clear_duration=request.clear_duration,
+        target_class_id=request.target_class_id,
+        clear_target_class=request.clear_target_class,
+        access_password=request.access_password,
+        clear_password=request.clear_password,
+    )
+    assert updated is not None
+    return updated
 
 
 @router.post("/{exam_id}/questions", response_model=Question, status_code=201)
@@ -53,10 +127,12 @@ def add_question(
     exam_id: str,
     request: QuestionCreateRequest,
     exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> Question:
     exam = exam_repository.get_by_id(exam_id)
     if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
 
     question = build_question_from_manual_input(
         exam_id=exam_id,
@@ -74,8 +150,78 @@ def add_question(
     return question
 
 
+@router.patch("/{exam_id}/questions/{question_id}", response_model=Question)
+def update_question(
+    exam_id: str,
+    question_id: str,
+    request: QuestionUpdateRequest,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> Question:
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+
+    existing = exam_repository.get_question(question_id)
+    if not existing or existing.exam_id != exam_id:
+        raise HTTPException(status_code=404, detail="Question not found")
+
+    ca = request.correct_answer.model_copy(
+        update={
+            "selected_option": normalize_text(request.correct_answer.selected_option)
+            if request.correct_answer.selected_option
+            else None,
+            "text": normalize_text(request.correct_answer.text)
+            if request.correct_answer.text
+            else None,
+            "unit": normalize_unit(request.correct_answer.unit)
+            if request.correct_answer.unit
+            else None,
+            "essay_reference": normalize_text(request.correct_answer.essay_reference)
+            if request.correct_answer.essay_reference
+            else None,
+        }
+    )
+    updated_q = Question(
+        id=question_id,
+        exam_id=exam_id,
+        question_text=normalize_text(request.question_text),
+        question_type=request.question_type,
+        correct_answer=ca,
+        max_score=request.max_score,
+        numeric_tolerance=request.numeric_tolerance,
+        rubric=request.rubric,
+        options=[normalize_text(o) for o in request.options] if request.options else None,
+        image=request.image,
+        topic=normalize_text(request.topic) if request.topic else None,
+    )
+    saved = exam_repository.update_question(updated_q)
+    assert saved is not None
+    return saved
+
+
+@router.delete("/{exam_id}/questions/{question_id}", status_code=204)
+def delete_question(
+    exam_id: str,
+    question_id: str,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> None:
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+
+    existing = exam_repository.get_question(question_id)
+    if not existing or existing.exam_id != exam_id:
+        raise HTTPException(status_code=404, detail="Question not found")
+    exam_repository.delete_question(question_id)
+
+
 @router.post("/upload-question-image", response_model=UploadedQuestionImageResponse)
 async def upload_question_image(
+    current_teacher: TeacherOrLegacyDep,
     image: UploadFile = File(...),
 ) -> UploadedQuestionImageResponse:
     raw_bytes = await image.read()
@@ -88,7 +234,6 @@ async def upload_question_image(
         with Image.open(io.BytesIO(raw_bytes)) as pil_img:
             pil_img.load()
             width, height = pil_img.size
-            # ? اگر تصویر خیلی بزرگ بود برای سبک‌ماندن برگه، با حفظ نسبت کوچک‌تر می‌کنیم
             max_side = 1600
             if max(width, height) > max_side:
                 pil_img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
@@ -118,9 +263,13 @@ def update_question_image(
     question_id: str,
     request: QuestionImageUpdateRequest,
     exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> Question:
-    if not exam_repository.get_by_id(exam_id):
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+
     existing = exam_repository.get_question(question_id)
     if not existing or existing.exam_id != exam_id:
         raise HTTPException(status_code=404, detail="Question not found")
@@ -130,18 +279,28 @@ def update_question_image(
 
 
 @router.get("/{exam_id}/questions", response_model=list[Question])
-def list_questions(exam_id: str, exam_repository: ExamRepositoryDep) -> list[Question]:
+def list_questions(
+    exam_id: str,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> list[Question]:
     exam = exam_repository.get_by_id(exam_id)
     if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
     return exam_repository.list_questions(exam_id)
 
 
 @router.delete("/{exam_id}", status_code=204)
-def delete_exam(exam_id: str, exam_repository: ExamRepositoryDep) -> None:
+def delete_exam(
+    exam_id: str,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> None:
     exam = exam_repository.get_by_id(exam_id)
     if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
     exam_repository.delete(exam_id)
 
 
@@ -149,6 +308,7 @@ def _render_exam_or_404(
     exam_id: str,
     exam_repository: ExamRepositoryDep,
     renderer: ExamSheetRendererDep,
+    current_teacher,
     page_size: Literal["a4", "a5", "letter"],
     target_pages: int | None,
     dpi: int,
@@ -158,6 +318,7 @@ def _render_exam_or_404(
     exam = exam_repository.get_by_id(exam_id)
     if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
     if not exam.questions:
         raise HTTPException(status_code=400, detail="Exam has no questions to render")
     options = ExamSheetRenderOptions(
@@ -175,6 +336,7 @@ def preview_printable_exam(
     exam_id: str,
     exam_repository: ExamRepositoryDep,
     renderer: ExamSheetRendererDep,
+    current_teacher: TeacherOrLegacyDep,
     page_size: Literal["a4", "a5", "letter"] = Query(default="a4"),
     target_pages: int | None = Query(default=None, ge=1, le=20),
     dpi: int = Query(default=150, ge=100, le=300),
@@ -185,6 +347,7 @@ def preview_printable_exam(
         exam_id,
         exam_repository,
         renderer,
+        current_teacher,
         page_size,
         target_pages,
         dpi,
@@ -200,6 +363,7 @@ def download_printable_page_png(
     page_number: int,
     exam_repository: ExamRepositoryDep,
     renderer: ExamSheetRendererDep,
+    current_teacher: TeacherOrLegacyDep,
     page_size: Literal["a4", "a5", "letter"] = Query(default="a4"),
     target_pages: int | None = Query(default=None, ge=1, le=20),
     dpi: int = Query(default=150, ge=100, le=300),
@@ -210,6 +374,7 @@ def download_printable_page_png(
         exam_id,
         exam_repository,
         renderer,
+        current_teacher,
         page_size,
         target_pages,
         dpi,
@@ -233,6 +398,7 @@ def download_printable_images_zip(
     exam_id: str,
     exam_repository: ExamRepositoryDep,
     renderer: ExamSheetRendererDep,
+    current_teacher: TeacherOrLegacyDep,
     page_size: Literal["a4", "a5", "letter"] = Query(default="a4"),
     target_pages: int | None = Query(default=None, ge=1, le=20),
     dpi: int = Query(default=150, ge=100, le=300),
@@ -243,6 +409,7 @@ def download_printable_images_zip(
         exam_id,
         exam_repository,
         renderer,
+        current_teacher,
         page_size,
         target_pages,
         dpi,
@@ -264,6 +431,7 @@ def download_printable_pdf(
     exam_id: str,
     exam_repository: ExamRepositoryDep,
     renderer: ExamSheetRendererDep,
+    current_teacher: TeacherOrLegacyDep,
     page_size: Literal["a4", "a5", "letter"] = Query(default="a4"),
     target_pages: int | None = Query(default=None, ge=1, le=20),
     dpi: int = Query(default=150, ge=100, le=300),
@@ -274,6 +442,7 @@ def download_printable_pdf(
         exam_id,
         exam_repository,
         renderer,
+        current_teacher,
         page_size,
         target_pages,
         dpi,

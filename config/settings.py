@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     confidence_review_threshold: float = 70.0
     short_answer_similarity_threshold: float = 0.85
 
+    # ? احراز هویت و توکن‌ها (در محیط واقعی از متغیر محیطی AUTH_SECRET_KEY خوانده شود)
+    auth_secret_key: str = ""
+    auth_token_expire_hours: int = 168
+
 
 @lru_cache
 def get_settings() -> Settings:

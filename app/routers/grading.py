@@ -14,7 +14,9 @@ from app.dependencies import (
     GradingServiceDep,
     StudentAnswerRepositoryDep,
     StudentRepositoryDep,
+    TeacherOrLegacyDep,
 )
+from app.routers.exams import _ensure_exam_access
 from app.schemas import ExamProcessingStatusResponse, SheetProcessingItem
 from domain.models.enums import GradingStatus
 from domain.models.grading_result import GradeHistoryEntry, GradeResult
@@ -27,8 +29,15 @@ router = APIRouter(prefix="/exams/{exam_id}", tags=["grading"])
 
 @router.post("/students/{student_id}/grade", response_model=list[GradeResult])
 def grade_single_sheet(
-    exam_id: str, student_id: str, grading_service: GradingServiceDep
+    exam_id: str,
+    student_id: str,
+    exam_repository: ExamRepositoryDep,
+    grading_service: GradingServiceDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> list[GradeResult]:
+    exam = exam_repository.get_by_id(exam_id)
+    if exam:
+        _ensure_exam_access(exam, current_teacher)
     try:
         return grading_service.grade_student(exam_id, student_id)
     except ExamNotFoundError:
@@ -46,9 +55,12 @@ def get_student_results(
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     grade_result_repository: GradeResultRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> list[GradeResult]:
-    if not exam_repository.get_by_id(exam_id):
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
     if not student_repository.get_by_id(student_id):
         raise HTTPException(status_code=404, detail="Student not found")
 
@@ -57,8 +69,14 @@ def get_student_results(
 
 @router.post("/grade", response_model=dict[str, list[GradeResult]])
 def grade_all_sheets(
-    exam_id: str, grading_service: GradingServiceDep
+    exam_id: str,
+    exam_repository: ExamRepositoryDep,
+    grading_service: GradingServiceDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> dict[str, list[GradeResult]]:
+    exam = exam_repository.get_by_id(exam_id)
+    if exam:
+        _ensure_exam_access(exam, current_teacher)
     try:
         return grading_service.grade_exam(exam_id)
     except ExamNotFoundError:
@@ -69,8 +87,14 @@ def grade_all_sheets(
 
 @router.get("/results", response_model=list[ExamScoreSummary])
 def get_exam_results(
-    exam_id: str, grading_service: GradingServiceDep
+    exam_id: str,
+    exam_repository: ExamRepositoryDep,
+    grading_service: GradingServiceDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> list[ExamScoreSummary]:
+    exam = exam_repository.get_by_id(exam_id)
+    if exam:
+        _ensure_exam_access(exam, current_teacher)
     try:
         return grading_service.get_exam_results(exam_id)
     except ExamNotFoundError:
@@ -84,10 +108,12 @@ def get_exam_processing_status(
     student_repository: StudentRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
     grade_result_repository: GradeResultRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> ExamProcessingStatusResponse:
     exam = exam_repository.get_by_id(exam_id)
     if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
 
     all_answers = student_answer_repository.get_by_exam(exam_id)
     all_results = grade_result_repository.get_by_exam(exam_id)
@@ -174,9 +200,12 @@ def get_exam_grading_history(
     exam_id: str,
     exam_repository: ExamRepositoryDep,
     grade_result_repository: GradeResultRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> list[GradeHistoryEntry]:
-    if not exam_repository.get_by_id(exam_id):
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
     return grade_result_repository.list_history(exam_id=exam_id)
 
 
@@ -186,10 +215,12 @@ def export_exam_report_csv(
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     grading_service: GradingServiceDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> StreamingResponse:
     exam = exam_repository.get_by_id(exam_id)
     if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
 
     summaries = grading_service.get_exam_results(exam_id)
     students_by_id = {

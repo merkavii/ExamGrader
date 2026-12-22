@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { questionTypeLabel } from "@/components/common/StatusBadges";
 import { QuestionContentWithImage, QuestionImageEditor } from "@/components/common/QuestionImageBlock";
 import { useAddQuestion, useCreateExam, useExam } from "@/hooks/useExams";
+import { useClasses } from "@/hooks/useClasses";
 import type { QuestionImage, QuestionType } from "@/types/domain";
 import { GRADABLE_QUESTION_TYPES } from "@/types/domain";
 import type { QuestionCreateRequest } from "@/types/requests";
@@ -31,13 +32,27 @@ export function ExamCreatePage() {
   const navigate = useNavigate();
   const [examId, setExamId] = useState<string | undefined>(undefined);
   const [title, setTitle] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState("");
+  const [targetClassId, setTargetClassId] = useState<string>("all");
+  const [accessPassword, setAccessPassword] = useState("");
+
   const createExam = useCreateExam();
   const { data: exam } = useExam(examId);
+  const { data: classes } = useClasses();
 
   const handleCreateExam = (e: FormEvent) => {
     e.preventDefault();
+    const parsedDuration = durationMinutes.trim() ? Number(durationMinutes) : null;
     createExam.mutate(
-      { title },
+      {
+        title: title.trim(),
+        duration_minutes:
+          parsedDuration && Number.isFinite(parsedDuration) && parsedDuration > 0
+            ? parsedDuration
+            : null,
+        target_class_id: targetClassId !== "all" ? targetClassId : null,
+        access_password: accessPassword.trim() ? accessPassword.trim() : null,
+      },
       {
         onSuccess: (created) => {
           setExamId(created.id);
@@ -48,10 +63,10 @@ export function ExamCreatePage() {
     );
   };
 
-  // * مرحله ۱: عنوان آزمون - تا وقتی examId نداریم، فرم سؤال نمایش داده نمی‌شود
+  // * مرحله ۱: عنوان و تنظیمات اختیاری آزمون - تا وقتی examId نداریم، فرم سؤال نمایش داده نمی‌شود
   if (!examId) {
     return (
-      <div className="mx-auto max-w-md">
+      <div className="mx-auto max-w-lg">
         <h1 className="mb-6 text-2xl font-bold">ساخت آزمون جدید</h1>
         <Card>
           <CardContent className="pt-6">
@@ -67,6 +82,50 @@ export function ExamCreatePage() {
                   autoFocus
                 />
               </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="exam-duration">زمان آزمون (دقیقه - اختیاری)</Label>
+                  <Input
+                    id="exam-duration"
+                    type="number"
+                    min={1}
+                    max={600}
+                    placeholder="مثلاً ۴۵"
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="exam-password">رمز ورود آزمون (اختیاری)</Label>
+                  <Input
+                    id="exam-password"
+                    type="text"
+                    placeholder="خالی = بدون رمز"
+                    value={accessPassword}
+                    onChange={(e) => setAccessPassword(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>محدودیت برای کلاس خاص (اختیاری)</Label>
+                <Select value={targetClassId} onValueChange={setTargetClassId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="همه دانش‌آموزان متصل‌شده" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">همه دانش‌آموزان متصل‌شده به من</SelectItem>
+                    {classes?.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        فقط کلاس: {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
               <Button type="submit" className="w-full" disabled={createExam.isPending || !title.trim()}>
                 {createExam.isPending ? "در حال ساخت..." : "ادامه و افزودن سؤال‌ها"}
               </Button>

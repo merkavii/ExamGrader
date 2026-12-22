@@ -4,7 +4,7 @@
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from ai.ollama_provider import OllamaProvider
@@ -12,8 +12,9 @@ from analytics.class_analytics import ClassAnalyticsService
 from analytics.student_analytics import StudentAnalyticsService
 from confidence.confidence_engine import ConfidenceEngine
 from config.settings import Settings, get_settings
-from extraction.answer_sheet_extractor import AnswerSheetExtractor
+from domain.models.user import UserProfile, UserRole
 from export.exam_sheet_renderer import ExamSheetRenderer
+from extraction.answer_sheet_extractor import AnswerSheetExtractor
 from grading.grading_service import GradingService
 from grading.orchestrator import GradingOrchestrator
 from infrastructure.database.session import get_db_session
@@ -28,12 +29,18 @@ from infrastructure.repositories.sql_student_repository import (
     SqlStudentAnswerRepository,
     SqlStudentRepository,
 )
+from infrastructure.repositories.sql_user_repository import (
+    SqlConnectionRepository,
+    SqlExamAttemptRepository,
+    SqlUserRepository,
+)
 from input.csv.csv_input_processor import CSVInputProcessor
 from input.image.image_input_processor import ImageInputProcessor
 from input.pdf.pdf_input_processor import PDFInputProcessor
 from ocr.ocr_client import OCRClient
 from ocr.tesseract_ocr_client import TesseractOCRClient
 from ocr.vision_llm_ocr_client import VisionLLMOCRClient
+from security.auth import decode_access_token
 
 DbSession = Annotated[Session, Depends(get_db_session)]
 
@@ -58,6 +65,18 @@ def get_school_class_repository(session: DbSession) -> SqlSchoolClassRepository:
     return SqlSchoolClassRepository(session)
 
 
+def get_user_repository(session: DbSession) -> SqlUserRepository:
+    return SqlUserRepository(session)
+
+
+def get_connection_repository(session: DbSession) -> SqlConnectionRepository:
+    return SqlConnectionRepository(session)
+
+
+def get_exam_attempt_repository(session: DbSession) -> SqlExamAttemptRepository:
+    return SqlExamAttemptRepository(session)
+
+
 ExamRepositoryDep = Annotated[SqlExamRepository, Depends(get_exam_repository)]
 StudentRepositoryDep = Annotated[SqlStudentRepository, Depends(get_student_repository)]
 StudentAnswerRepositoryDep = Annotated[
@@ -68,6 +87,74 @@ GradeResultRepositoryDep = Annotated[
 ]
 SchoolClassRepositoryDep = Annotated[
     SqlSchoolClassRepository, Depends(get_school_class_repository)
+]
+UserRepositoryDep = Annotated[SqlUserRepository, Depends(get_user_repository)]
+ConnectionRepositoryDep = Annotated[
+    SqlConnectionRepository, Depends(get_connection_repository)
+]
+ExamAttemptRepositoryDep = Annotated[
+    SqlExamAttemptRepository, Depends(get_exam_attempt_repository)
+]
+
+
+def get_optional_current_user(
+    user_repository: UserRepositoryDep,
+    authorization: Annotated[str | None, Header()] = None,
+) -> UserProfile | None:
+    if not authorization:
+        return None
+    if not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Invalid authorization header")
+    token = authorization.split(" ", 1)[1].strip()
+    payload = decode_access_token(token)
+    if not payload or "sub" not in payload:
+        raise HTTPException(status_code=401, detail="توکن نامعتبر یا منقضی شده است.")
+    user = user_repository.get_by_id(payload["sub"])
+    if not user:
+        raise HTTPException(status_code=401, detail="کاربر یافت نشد.")
+    return user
+
+
+def get_current_user(
+    user: Annotated[UserProfile | None, Depends(get_optional_current_user)],
+) -> UserProfile:
+    if user is None:
+        raise HTTPException(status_code=401, detail="احراز هویت الزامی است.")
+    return user
+
+
+def require_teacher(
+    user: Annotated[UserProfile, Depends(get_current_user)],
+) -> UserProfile:
+    if user.role != UserRole.TEACHER:
+        raise HTTPException(status_code=403, detail="این بخش فقط برای معلم مجاز است.")
+    return user
+
+
+def require_student(
+    user: Annotated[UserProfile, Depends(get_current_user)],
+) -> UserProfile:
+    if user.role != UserRole.STUDENT:
+        raise HTTPException(status_code=403, detail="این بخش فقط برای دانش‌آموز مجاز است.")
+    return user
+
+
+def require_teacher_if_authenticated(
+    user: Annotated[UserProfile | None, Depends(get_optional_current_user)],
+) -> UserProfile | None:
+    if user is not None and user.role != UserRole.TEACHER:
+        raise HTTPException(status_code=403, detail="دانش‌آموز به پنل معلم دسترسی ندارد.")
+    return user
+
+
+OptionalCurrentUserDep = Annotated[
+    UserProfile | None, Depends(get_optional_current_user)
+]
+CurrentUserDep = Annotated[UserProfile, Depends(get_current_user)]
+TeacherUserDep = Annotated[UserProfile, Depends(require_teacher)]
+StudentUserDep = Annotated[UserProfile, Depends(require_student)]
+TeacherOrLegacyDep = Annotated[
+    UserProfile | None, Depends(require_teacher_if_authenticated)
 ]
 
 

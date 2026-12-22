@@ -9,7 +9,9 @@ from app.dependencies import (
     GradeResultRepositoryDep,
     StudentAnswerRepositoryDep,
     StudentRepositoryDep,
+    TeacherOrLegacyDep,
 )
+from app.routers.exams import _ensure_exam_access
 from app.schemas import ReviewQueueItemResponse, TeacherOverrideRequest
 from confidence.review_queue import InvalidOverrideScoreError, ReviewQueue
 from domain.models.grading_result import GradeHistoryEntry, GradeResult
@@ -24,14 +26,26 @@ def list_review_queue(
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
     exam_id: str | None = None,
 ) -> list[ReviewQueueItemResponse]:
+    if exam_id and current_teacher is not None:
+        target_exam = exam_repository.get_by_id(exam_id)
+        if target_exam:
+            _ensure_exam_access(target_exam, current_teacher)
+
     all_results = (
         grade_result_repository.get_by_exam(exam_id)
         if exam_id
         else grade_result_repository.list_all()
     )
     needing_review = ReviewQueue.filter_needing_review(all_results)
+    if current_teacher is not None and needing_review:
+        allowed_exam_ids = {
+            e.id for e in exam_repository.list_all(teacher_id=current_teacher.id, include_deleted=True)
+        }
+        needing_review = [r for r in needing_review if r.exam_id in allowed_exam_ids]
+
     if not needing_review:
         return []
 
@@ -78,10 +92,23 @@ def list_review_queue(
 @router.get("/history", response_model=list[GradeHistoryEntry])
 def list_review_history(
     grade_result_repository: GradeResultRepositoryDep,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
     exam_id: str | None = None,
     student_id: str | None = None,
 ) -> list[GradeHistoryEntry]:
-    return grade_result_repository.list_history(exam_id=exam_id, student_id=student_id)
+    if exam_id and current_teacher is not None:
+        target_exam = exam_repository.get_by_id(exam_id)
+        if target_exam:
+            _ensure_exam_access(target_exam, current_teacher)
+
+    entries = grade_result_repository.list_history(exam_id=exam_id, student_id=student_id)
+    if current_teacher is not None and not exam_id:
+        allowed_exam_ids = {
+            e.id for e in exam_repository.list_all(teacher_id=current_teacher.id, include_deleted=True)
+        }
+        entries = [entry for entry in entries if entry.exam_id in allowed_exam_ids]
+    return entries
 
 
 @router.post("/{grade_result_id}/override", response_model=GradeResult)
@@ -90,10 +117,15 @@ def override_grade_result(
     request: TeacherOverrideRequest,
     grade_result_repository: GradeResultRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
 ) -> GradeResult:
     existing = grade_result_repository.get_by_id(grade_result_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Grade result not found")
+    exam = exam_repository.get_by_id(existing.exam_id, include_deleted=True)
+    if exam:
+        _ensure_exam_access(exam, current_teacher)
 
     if request.corrected_answer is not None:
         existing_answer = student_answer_repository.get_by_triple(
@@ -114,5 +146,6 @@ def override_grade_result(
     except InvalidOverrideScoreError as error:
         raise HTTPException(status_code=422, detail=str(error))
 
-    grade_result_repository.save(overridden, changed_by="teacher")
+    changed_by = f"teacher:{current_teacher.username}" if current_teacher else "teacher"
+    grade_result_repository.save(overridden, changed_by=changed_by)
     return overridden

@@ -12,10 +12,46 @@ import type {
   QuestionImage,
   QuestionType,
   Rubric,
+  UserRole,
 } from "./domain";
+
+export interface RegisterRequest {
+  username: string;
+  full_name: string;
+  password: string;
+  role: UserRole;
+  bio?: string | null;
+}
+
+export interface LoginRequest {
+  identifier: string;
+  password: string;
+}
+
+export interface ProfileUpdateRequest {
+  full_name?: string | null;
+  bio?: string | null;
+}
+
+export interface ConnectionRequestBody {
+  identifier: string;
+}
 
 export interface ExamCreateRequest {
   title: string;
+  duration_minutes?: number | null;
+  target_class_id?: string | null;
+  access_password?: string | null;
+}
+
+export interface ExamUpdateRequest {
+  title?: string | null;
+  duration_minutes?: number | null;
+  clear_duration?: boolean;
+  target_class_id?: string | null;
+  clear_target_class?: boolean;
+  access_password?: string | null;
+  clear_password?: boolean;
 }
 
 export interface QuestionCreateRequest {
@@ -30,9 +66,28 @@ export interface QuestionCreateRequest {
   topic?: string | null;
 }
 
+export type QuestionUpdateRequest = QuestionCreateRequest;
+
 export interface SchoolClassCreateRequest {
   name: string;
   academic_year?: string | null;
+}
+
+export interface SchoolClassUpdateRequest {
+  name: string;
+  academic_year?: string | null;
+}
+
+export interface ClassStudentAssignRequest {
+  student_id: string;
+}
+
+export interface ExamUnlockRequest {
+  password?: string | null;
+}
+
+export interface StudentExamSubmitRequest {
+  answers: StudentAnswerSubmitItem[];
 }
 
 export interface StudentCreateRequest {

@@ -2,6 +2,8 @@
 # *                       API Request/Response Schemas
 # * ==============================================================================
 
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 from domain.models.enums import AnswerSource, GradingStatus, QuestionType
@@ -9,13 +11,67 @@ from domain.models.exam import CorrectAnswer, QuestionImage
 from domain.models.grading_result import GradeResult
 from domain.models.rubric import Rubric
 from domain.models.student import AnswerContent
+from domain.models.user import UserProfile, UserRole
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(min_length=3)
+    full_name: str = Field(min_length=1)
+    password: str = Field(min_length=4)
+    role: UserRole
+    bio: str | None = None
+
+
+class LoginRequest(BaseModel):
+    identifier: str = Field(min_length=1)  # @username or 6-8 digit code
+    password: str = Field(min_length=1)
+
+
+class AuthTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserProfile
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1)
+    bio: str | None = None
+
+
+class ConnectionRequestBody(BaseModel):
+    identifier: str = Field(min_length=1)  # @username or 6-8 digit code
 
 
 class ExamCreateRequest(BaseModel):
     title: str = Field(min_length=1)
+    duration_minutes: int | None = Field(default=None, ge=1, le=600)
+    target_class_id: str | None = None
+    access_password: str | None = None
+
+
+class ExamUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1)
+    duration_minutes: int | None = Field(default=None, ge=1, le=600)
+    clear_duration: bool = False
+    target_class_id: str | None = None
+    clear_target_class: bool = False
+    access_password: str | None = None
+    clear_password: bool = False
 
 
 class QuestionCreateRequest(BaseModel):
+    question_text: str = Field(min_length=1)
+    question_type: QuestionType
+    correct_answer: CorrectAnswer
+    max_score: float = Field(gt=0)
+    numeric_tolerance: float | None = Field(default=None, ge=0)
+    rubric: Rubric | None = None
+    options: list[str] | None = None
+    image: QuestionImage | None = None
+    topic: str | None = None
+
+
+class QuestionUpdateRequest(BaseModel):
     question_text: str = Field(min_length=1)
     question_type: QuestionType
     correct_answer: CorrectAnswer
@@ -40,6 +96,15 @@ class UploadedQuestionImageResponse(BaseModel):
 class SchoolClassCreateRequest(BaseModel):
     name: str = Field(min_length=1)
     academic_year: str | None = None
+
+
+class SchoolClassUpdateRequest(BaseModel):
+    name: str = Field(min_length=1)
+    academic_year: str | None = None
+
+
+class ClassStudentAssignRequest(BaseModel):
+    student_id: str
 
 
 class StudentCreateRequest(BaseModel):
@@ -127,3 +192,93 @@ class DashboardSummaryResponse(BaseModel):
     exam_count: int
     graded_sheet_count: int
     needs_review_count: int
+
+
+# * ----------------------- Student Portal Schemas -----------------------
+
+
+class SanitizedQuestionResponse(BaseModel):
+    id: str
+    exam_id: str
+    question_text: str
+    question_type: QuestionType
+    max_score: float
+    options: list[str] | None = None
+    unit: str | None = None
+    image: QuestionImage | None = None
+    topic: str | None = None
+
+
+class StudentExamListItem(BaseModel):
+    exam_id: str
+    title: str
+    teacher_id: str | None = None
+    teacher_name: str
+    teacher_username: str | None = None
+    target_class_id: str | None = None
+    target_class_name: str | None = None
+    duration_minutes: int | None = None
+    has_password: bool = False
+    share_token: str
+    question_count: int
+    total_score: float
+    attempt_status: str = "not_started"  # not_started | in_progress | submitted
+    is_graded: bool = False
+    graded_score: float | None = None
+    max_total_score: float | None = None
+
+
+class ExamUnlockRequest(BaseModel):
+    password: str | None = None
+
+
+class UnlockedExamResponse(BaseModel):
+    exam_id: str
+    title: str
+    teacher_name: str
+    duration_minutes: int | None = None
+    started_at: datetime
+    expires_at: datetime | None = None
+    already_submitted: bool = False
+    questions: list[SanitizedQuestionResponse]
+    existing_answers: dict[str, AnswerContent] = Field(default_factory=dict)
+
+
+class StudentExamSubmitRequest(BaseModel):
+    answers: list[StudentAnswerSubmitItem]
+
+
+class StudentHistoryItem(BaseModel):
+    exam_id: str
+    exam_title: str
+    teacher_name: str
+    started_at: datetime
+    submitted_at: datetime | None = None
+    attempt_status: str
+    is_graded: bool
+    total_score: float | None = None
+    max_total_score: float | None = None
+    percentage: float | None = None
+    needs_review_count: int = 0
+
+
+class StudentQuestionResultItem(BaseModel):
+    question_id: str
+    question_text: str
+    question_type: QuestionType
+    image: QuestionImage | None = None
+    student_answer: AnswerContent | None = None
+    score: float
+    max_score: float
+    status: GradingStatus
+    reasoning: str
+
+
+class StudentExamResultDetailResponse(BaseModel):
+    exam_id: str
+    exam_title: str
+    teacher_name: str
+    total_score: float
+    max_total_score: float
+    percentage: float
+    items: list[StudentQuestionResultItem]

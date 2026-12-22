@@ -1,15 +1,10 @@
 # * ==============================================================================
 # *                        SQLAlchemy ORM Models
 # * ==============================================================================
-# ! این فایل تنها جایی است که ساختار جدول‌های دیتابیس تعریف می‌شود.
-# ! Domain Layer هیچ‌وقت نباید این فایل را import کند - فقط infrastructure/repositories
-# ! اجازه دارد بین این مدل‌ها و مدل‌های Pydantic در domain/models تبدیل انجام دهد.
-# ? فیلدهایی مثل correct_answer که در Pydantic ساختار تو در تو دارند، اینجا به‌صورت
-# ? JSON ذخیره می‌شوند - SQLAlchemy روی SQLite این را به‌صورت TEXT سریالایز می‌کند.
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -17,11 +12,45 @@ class Base(DeclarativeBase):
     pass
 
 
+class UserORM(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    username: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    user_code: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    full_name: Mapped[str] = mapped_column(String, nullable=False)
+    role: Mapped[str] = mapped_column(String, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String, nullable=False)
+    bio: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ConnectionORM(Base):
+    __tablename__ = "connections"
+    __table_args__ = (
+        UniqueConstraint("teacher_id", "student_id", name="uq_teacher_student_pair"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    teacher_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    student_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    requester_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class ExamORM(Base):
     __tablename__ = "exams"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     title: Mapped[str] = mapped_column(String, nullable=False)
+    owner_teacher_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    target_class_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    share_token: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
+    access_password_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
     questions: Mapped[list["QuestionORM"]] = relationship(
@@ -53,6 +82,7 @@ class SchoolClassORM(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
     academic_year: Mapped[str | None] = mapped_column(String, nullable=True)
+    owner_teacher_id: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class StudentORM(Base):
@@ -62,6 +92,35 @@ class StudentORM(Base):
     full_name: Mapped[str] = mapped_column(String, nullable=False)
     student_code: Mapped[str | None] = mapped_column(String, nullable=True)
     class_id: Mapped[str | None] = mapped_column(ForeignKey("classes.id"), nullable=True)
+    user_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    username: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class ClassMembershipORM(Base):
+    __tablename__ = "class_memberships"
+    __table_args__ = (
+        UniqueConstraint("class_id", "student_id", name="uq_class_student_membership"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    class_id: Mapped[str] = mapped_column(ForeignKey("classes.id"), nullable=False)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), nullable=False)
+    added_by_teacher_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ExamAttemptORM(Base):
+    __tablename__ = "exam_attempts"
+    __table_args__ = (
+        UniqueConstraint("exam_id", "student_id", name="uq_exam_student_attempt"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), nullable=False)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class StudentAnswerORM(Base):
@@ -87,9 +146,6 @@ class StudentAnswerORM(Base):
 class GradeResultORM(Base):
     __tablename__ = "grade_results"
     __table_args__ = (
-        # ! این constraint دقیقاً همان چیزی است که idempotency تصحیح مجدد را
-        # ! در سطح دیتابیس تضمین می‌کند - حتی اگر کد Repository اشتباه کند،
-        # ! دیتابیس اجازه دو ردیف برای یک (exam, student, question) را نمی‌دهد.
         UniqueConstraint(
             "exam_id", "student_id", "question_id", name="uq_grade_result_triple"
         ),
@@ -102,8 +158,6 @@ class GradeResultORM(Base):
     score: Mapped[float] = mapped_column(nullable=False)
     max_score: Mapped[float] = mapped_column(nullable=False)
     reasoning: Mapped[str] = mapped_column(String, nullable=False)
-    # ? ConfidenceScore کامل به‌صورت JSON ذخیره می‌شود - مثل الگوی correct_answer
-    # ? در QuestionORM - چون یک شیء تو در تو با فیلدهای ثابت و کوچک است.
     confidence: Mapped[dict] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False)
     grading_method: Mapped[str] = mapped_column(String, nullable=False)

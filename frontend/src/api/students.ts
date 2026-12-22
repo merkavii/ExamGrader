@@ -8,7 +8,10 @@ import type { Student } from "@/types/domain";
 import type { StudentCreateRequest } from "@/types/requests";
 
 export const studentsApi = {
-  list: () => apiRequest<Student[]>("/students"),
+  list: (q?: string) =>
+    apiRequest<Student[]>("/students", {
+      params: { q: q?.trim() ? q.trim() : undefined },
+    }),
 
   get: (studentId: string) => apiRequest<Student>(`/students/${studentId}`),
 
