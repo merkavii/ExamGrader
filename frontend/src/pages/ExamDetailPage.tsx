@@ -6,13 +6,16 @@ import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, FileSpreadsheet, UserPlus } from "lucide-react";
+import { Download, FileArchive, FileSpreadsheet, FileText, Printer, UserPlus } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ApiError } from "@/api/client";
+import { examsApi } from "@/api/exams";
 import { gradingApi } from "@/api/grading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -23,7 +26,7 @@ import {
   GradingStatusBadge,
   questionTypeLabel,
 } from "@/components/common/StatusBadges";
-import { useExam } from "@/hooks/useExams";
+import { useExam, usePrintableExamPreview } from "@/hooks/useExams";
 import { useStudents } from "@/hooks/useStudents";
 import { useImportAnswersCsv, useSheetStatuses } from "@/hooks/useSheets";
 import {
@@ -46,11 +49,14 @@ export function ExamDetailPage() {
 
   return (
     <div>
-      <PageHeader title={exam.title} description={`${exam.questions.length} سؤال`} />
+      <div className="no-print">
+        <PageHeader title={exam.title} description={`${exam.questions.length} سؤال`} />
+      </div>
 
       <Tabs defaultValue="questions">
-        <TabsList>
+        <TabsList className="no-print">
           <TabsTrigger value="questions">سؤال‌ها</TabsTrigger>
+          <TabsTrigger value="printable">برگه چاپی (A4)</TabsTrigger>
           <TabsTrigger value="sheets">برگه‌ها و وضعیت پردازش</TabsTrigger>
           <TabsTrigger value="results">نتایج</TabsTrigger>
           <TabsTrigger value="analytics">تحلیل آزمون</TabsTrigger>
@@ -59,6 +65,9 @@ export function ExamDetailPage() {
 
         <TabsContent value="questions">
           <QuestionsTab questions={exam.questions} />
+        </TabsContent>
+        <TabsContent value="printable">
+          <PrintableTab examId={examId} hasQuestions={exam.questions.length > 0} />
         </TabsContent>
         <TabsContent value="sheets">
           <SheetsTab examId={examId} />
@@ -510,5 +519,234 @@ function StatBox({ label, value }: { label: string; value: string | number }) {
         <p className="mt-1 text-2xl font-bold">{value}</p>
       </CardContent>
     </Card>
+  );
+}
+
+// * --------------------------------- تب برگه چاپی A4 ---------------------------------
+
+function PrintableTab({ examId, hasQuestions }: { examId: string; hasQuestions: boolean }) {
+  const [pageSize, setPageSize] = useState<"a4" | "a5" | "letter">("a4");
+  const [pageMode, setPageMode] = useState<string>("auto");
+  const [customPages, setCustomPages] = useState<string>("2");
+  const [dpi, setDpi] = useState<string>("150");
+  const [includeHeader, setIncludeHeader] = useState<boolean>(true);
+  const [includeAnswerBoxes, setIncludeAnswerBoxes] = useState<boolean>(true);
+
+  if (!hasQuestions) {
+    return (
+      <EmptyState
+        title="هنوز سؤالی برای این آزمون ثبت نشده"
+        description="برای تولید برگه چاپی A4 ابتدا حداقل یک سؤال به آزمون اضافه کنید."
+      />
+    );
+  }
+
+  const parsedCustom = Math.max(1, Math.min(20, Number(customPages) || 1));
+  const targetPages =
+    pageMode === "auto" ? null : pageMode === "custom" ? parsedCustom : Number(pageMode);
+
+  const params = {
+    pageSize,
+    targetPages,
+    dpi: Number(dpi),
+    includeHeader,
+    includeAnswerBoxes,
+  };
+
+  return (
+    <PrintablePreviewBody
+      examId={examId}
+      params={params}
+      pageSize={pageSize}
+      setPageSize={setPageSize}
+      pageMode={pageMode}
+      setPageMode={setPageMode}
+      customPages={customPages}
+      setCustomPages={setCustomPages}
+      dpi={dpi}
+      setDpi={setDpi}
+      includeHeader={includeHeader}
+      setIncludeHeader={setIncludeHeader}
+      includeAnswerBoxes={includeAnswerBoxes}
+      setIncludeAnswerBoxes={setIncludeAnswerBoxes}
+    />
+  );
+}
+
+function PrintablePreviewBody({
+  examId,
+  params,
+  pageSize,
+  setPageSize,
+  pageMode,
+  setPageMode,
+  customPages,
+  setCustomPages,
+  dpi,
+  setDpi,
+  includeHeader,
+  setIncludeHeader,
+  includeAnswerBoxes,
+  setIncludeAnswerBoxes,
+}: {
+  examId: string;
+  params: import("@/api/exams").PrintableExamParams;
+  pageSize: "a4" | "a5" | "letter";
+  setPageSize: (v: "a4" | "a5" | "letter") => void;
+  pageMode: string;
+  setPageMode: (v: string) => void;
+  customPages: string;
+  setCustomPages: (v: string) => void;
+  dpi: string;
+  setDpi: (v: string) => void;
+  includeHeader: boolean;
+  setIncludeHeader: (v: boolean) => void;
+  includeAnswerBoxes: boolean;
+  setIncludeAnswerBoxes: (v: boolean) => void;
+}) {
+  const { data: preview, isLoading, isError, error } = usePrintableExamPreview(examId, params);
+
+  return (
+    <div className="space-y-6">
+      <Card className="no-print">
+        <CardHeader>
+          <CardTitle className="text-base">تنظیمات چاپ و خروجی عکس برگه آزمون</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-2">
+              <Label>اندازه برگه</Label>
+              <Select value={pageSize} onValueChange={(v) => setPageSize(v as "a4" | "a5" | "letter")}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="a4">A4 استاندارد</SelectItem>
+                  <SelectItem value="a5">A5</SelectItem>
+                  <SelectItem value="letter">Letter</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>تعداد صفحات خروجی</Label>
+              <Select value={pageMode} onValueChange={setPageMode}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">خودکار (متناسب با محتوا)</SelectItem>
+                  <SelectItem value="1">۱ صفحه (فشرده در یک برگه)</SelectItem>
+                  <SelectItem value="2">۲ صفحه</SelectItem>
+                  <SelectItem value="3">۳ صفحه</SelectItem>
+                  <SelectItem value="custom">تعداد دلخواه (N صفحه)...</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {pageMode === "custom" && (
+              <div className="space-y-2">
+                <Label>تعداد دقیق صفحات (۱ تا ۲۰)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={customPages}
+                  onChange={(e) => setCustomPages(e.target.value)}
+                />
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label>کیفیت تصویر (DPI)</Label>
+              <Select value={dpi} onValueChange={setDpi}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="150">۱۵۰ DPI (سریع و استاندارد چاپ)</SelectItem>
+                  <SelectItem value="200">۲۰۰ DPI (کیفیت بالا)</SelectItem>
+                  <SelectItem value="300">۳۰۰ DPI (چاپ حرفه‌ای)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-6 text-sm">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={includeHeader}
+                onChange={(e) => setIncludeHeader(e.target.checked)}
+                className="h-4 w-4 rounded border-input"
+              />
+              سربرگ مشخصات دانش‌آموز
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={includeAnswerBoxes}
+                onChange={(e) => setIncludeAnswerBoxes(e.target.checked)}
+                className="h-4 w-4 rounded border-input"
+              />
+              کادر پاسخ دانش‌آموز (مناسب پرینت و اسکن مجدد)
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-2 border-t pt-4">
+            <Button type="button" onClick={() => window.print()} disabled={!preview}>
+              <Printer className="h-4 w-4" />
+              پرینت مستقیم
+            </Button>
+            <Button variant="outline" asChild>
+              <a href={examsApi.getPrintableZipUrl(examId, params)} download>
+                <FileArchive className="h-4 w-4" />
+                دانلود همه عکس‌ها (ZIP)
+              </a>
+            </Button>
+            <Button variant="outline" asChild>
+              <a href={examsApi.getPrintablePdfUrl(examId, params)} download>
+                <FileText className="h-4 w-4" />
+                دانلود PDF آماده چاپ
+              </a>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {isLoading && <LoadingState />}
+      {isError && <ErrorState error={error} />}
+
+      {preview && (
+        <div className="space-y-6">
+          <p className="no-print text-sm text-muted-foreground">
+            خروجی آماده شد: {preview.page_count} صفحه ({preview.page_size.toUpperCase()} · {preview.dpi} DPI)
+          </p>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {preview.pages.map((page) => (
+              <div key={page.page_number} className="space-y-2">
+                <div className="no-print flex items-center justify-between">
+                  <span className="text-sm font-medium">
+                    صفحه {page.page_number} از {preview.page_count} ({page.width}×{page.height}px)
+                  </span>
+                  <Button size="sm" variant="ghost" asChild>
+                    <a href={examsApi.getPrintablePageUrl(examId, page.page_number, params)} download>
+                      <Download className="h-4 w-4" />
+                      دانلود PNG
+                    </a>
+                  </Button>
+                </div>
+                <img
+                  src={page.image_data_url}
+                  alt={`صفحه ${page.page_number} آزمون`}
+                  className="print-page-img w-full rounded-lg border bg-white shadow-sm"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

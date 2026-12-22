@@ -2,9 +2,32 @@
 // *                          API: Exams / Questions
 // * ==============================================================================
 
-import { apiRequest } from "./client";
-import type { Exam, Question } from "@/types/domain";
+import { API_BASE_URL, apiRequest } from "./client";
+import type { Exam, PrintableExamPreview, Question } from "@/types/domain";
 import type { ExamCreateRequest, QuestionCreateRequest } from "@/types/requests";
+
+export interface PrintableExamParams {
+  pageSize?: "a4" | "a5" | "letter";
+  targetPages?: number | null;
+  dpi?: number;
+  includeHeader?: boolean;
+  includeAnswerBoxes?: boolean;
+}
+
+function buildPrintableQuery(params: PrintableExamParams): string {
+  const sp = new URLSearchParams();
+  if (params.pageSize) sp.set("page_size", params.pageSize);
+  if (params.targetPages !== undefined && params.targetPages !== null) {
+    sp.set("target_pages", String(params.targetPages));
+  }
+  if (params.dpi) sp.set("dpi", String(params.dpi));
+  if (params.includeHeader !== undefined) sp.set("include_header", String(params.includeHeader));
+  if (params.includeAnswerBoxes !== undefined) {
+    sp.set("include_answer_boxes", String(params.includeAnswerBoxes));
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : "";
+}
 
 export const examsApi = {
   list: () => apiRequest<Exam[]>("/exams"),
@@ -25,4 +48,18 @@ export const examsApi = {
       method: "POST",
       body: payload,
     }),
+
+  previewPrintable: (examId: string, params: PrintableExamParams = {}) =>
+    apiRequest<PrintableExamPreview>(
+      `/exams/${examId}/printable/preview${buildPrintableQuery(params)}`
+    ),
+
+  getPrintablePageUrl: (examId: string, pageNumber: number, params: PrintableExamParams = {}) =>
+    `${API_BASE_URL}/exams/${examId}/printable/page/${pageNumber}.png${buildPrintableQuery(params)}`,
+
+  getPrintableZipUrl: (examId: string, params: PrintableExamParams = {}) =>
+    `${API_BASE_URL}/exams/${examId}/printable/images.zip${buildPrintableQuery(params)}`,
+
+  getPrintablePdfUrl: (examId: string, params: PrintableExamParams = {}) =>
+    `${API_BASE_URL}/exams/${examId}/printable/pdf${buildPrintableQuery(params)}`,
 };

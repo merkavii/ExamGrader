@@ -102,3 +102,27 @@
 ::-webkit-scrollbar-thumb {
   @apply bg-border rounded-full;
 }
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body,
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+  .print-page-img {
+    width: 100% !important;
+    max-width: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    page-break-after: always;
+  }
+  .print-page-img:last-child {
+    page-break-after: auto;
+  }
+}

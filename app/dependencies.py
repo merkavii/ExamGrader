@@ -13,6 +13,7 @@ from analytics.student_analytics import StudentAnalyticsService
 from confidence.confidence_engine import ConfidenceEngine
 from config.settings import Settings, get_settings
 from extraction.answer_sheet_extractor import AnswerSheetExtractor
+from export.exam_sheet_renderer import ExamSheetRenderer
 from grading.grading_service import GradingService
 from grading.orchestrator import GradingOrchestrator
 from infrastructure.database.session import get_db_session
@@ -180,6 +181,10 @@ def get_csv_input_processor() -> CSVInputProcessor:
     return CSVInputProcessor()
 
 
+def get_exam_sheet_renderer() -> ExamSheetRenderer:
+    return ExamSheetRenderer()
+
+
 AnswerSheetExtractorDep = Annotated[
     AnswerSheetExtractor, Depends(get_answer_sheet_extractor)
 ]
@@ -188,3 +193,6 @@ ImageInputProcessorDep = Annotated[
 ]
 PDFInputProcessorDep = Annotated[PDFInputProcessor, Depends(get_pdf_input_processor)]
 CSVInputProcessorDep = Annotated[CSVInputProcessor, Depends(get_csv_input_processor)]
+ExamSheetRendererDep = Annotated[
+    ExamSheetRenderer, Depends(get_exam_sheet_renderer)
+]

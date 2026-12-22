@@ -315,3 +315,19 @@ export interface ServicesHealth {
     error?: string;
   };
 }
+
+export interface PrintablePagePreview {
+  page_number: number;
+  width: number;
+  height: number;
+  image_data_url: string;
+}
+
+export interface PrintableExamPreview {
+  exam_id: string;
+  exam_title: string;
+  page_size: "a4" | "a5" | "letter";
+  dpi: number;
+  page_count: number;
+  pages: PrintablePagePreview[];
+}

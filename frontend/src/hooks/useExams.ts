@@ -4,6 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { examsApi } from "@/api/exams";
+import type { PrintableExamParams } from "@/api/exams";
 import type { ExamCreateRequest, QuestionCreateRequest } from "@/types/requests";
 
 export function useExams() {
@@ -46,5 +47,17 @@ export function useDeleteExam() {
       queryClient.invalidateQueries({ queryKey: ["exams"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
     },
+  });
+}
+
+export function usePrintableExamPreview(
+  examId: string | undefined,
+  params: PrintableExamParams,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ["exams", examId, "printable", params],
+    queryFn: () => examsApi.previewPrintable(examId!, params),
+    enabled: !!examId && enabled,
   });
 }

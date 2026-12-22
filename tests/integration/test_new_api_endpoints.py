@@ -119,6 +119,42 @@ def test_pdf_csv_processing_status_report_and_answer_correction(client: TestClie
     assert report.status_code == 200
     assert "S-1" in report.text
 
+    # * 5b. Printable A4 endpoints (preview, PNG page, ZIP, PDF)
+    preview = client.get(
+        f"/exams/{exam_id}/printable/preview",
+        params={"page_size": "a4", "target_pages": 2, "dpi": 150},
+    )
+    assert preview.status_code == 200
+    assert preview.json()["page_count"] == 2
+    assert preview.json()["pages"][0]["image_data_url"].startswith("data:image/png;base64,")
+
+    png_resp = client.get(
+        f"/exams/{exam_id}/printable/page/1.png",
+        params={"page_size": "a4", "target_pages": 2},
+    )
+    assert png_resp.status_code == 200
+    assert png_resp.content.startswith(b"\x89PNG")
+
+    zip_resp = client.get(
+        f"/exams/{exam_id}/printable/images.zip",
+        params={"page_size": "a4", "target_pages": 2},
+    )
+    assert zip_resp.status_code == 200
+    assert zip_resp.headers["content-type"] == "application/zip"
+
+    pdf_print_resp = client.get(
+        f"/exams/{exam_id}/printable/pdf",
+        params={"page_size": "a4", "target_pages": 2},
+    )
+    assert pdf_print_resp.status_code == 200
+    assert pdf_print_resp.content.startswith(b"%PDF-")
+
+    bad_page = client.get(
+        f"/exams/{exam_id}/printable/page/99.png",
+        params={"page_size": "a4", "target_pages": 2},
+    )
+    assert bad_page.status_code == 404
+
     # * 6. Delete exam cleanly
     del_resp = client.delete(f"/exams/{exam_id}")
     assert del_resp.status_code == 204
