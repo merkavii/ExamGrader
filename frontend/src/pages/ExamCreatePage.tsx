@@ -21,8 +21,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { questionTypeLabel } from "@/components/common/StatusBadges";
+import { QuestionContentWithImage, QuestionImageEditor } from "@/components/common/QuestionImageBlock";
 import { useAddQuestion, useCreateExam, useExam } from "@/hooks/useExams";
-import type { QuestionType } from "@/types/domain";
+import type { QuestionImage, QuestionType } from "@/types/domain";
 import { GRADABLE_QUESTION_TYPES } from "@/types/domain";
 import type { QuestionCreateRequest } from "@/types/requests";
 
@@ -93,11 +94,16 @@ export function ExamCreatePage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {exam.questions.map((q, index) => (
-              <div key={q.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                <span>
-                  {index + 1}. {q.question_text}
-                </span>
-                <div className="flex items-center gap-2">
+              <div key={q.id} className="flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm">
+                <div className="min-w-0 flex-1">
+                  <QuestionContentWithImage
+                    questionText={q.question_text}
+                    image={q.image}
+                    prefix={`${index + 1}.`}
+                    className="font-medium"
+                  />
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
                   <Badge variant="outline">{questionTypeLabel(q.question_type)}</Badge>
                   <Badge variant="secondary">{q.max_score} نمره</Badge>
                 </div>
@@ -139,6 +145,7 @@ function QuestionForm({ examId }: { examId: string }) {
   const [numericUnit, setNumericUnit] = useState("");
   const [essayReference, setEssayReference] = useState("");
   const [rubricRows, setRubricRows] = useState<RubricRow[]>([{ description: "", points: "" }]);
+  const [questionImage, setQuestionImage] = useState<QuestionImage | null>(null);
 
   const resetForm = () => {
     setQuestionText("");
@@ -152,6 +159,7 @@ function QuestionForm({ examId }: { examId: string }) {
     setNumericUnit("");
     setEssayReference("");
     setRubricRows([{ description: "", points: "" }]);
+    setQuestionImage(null);
   };
 
   const rubricPointsSum = rubricRows.reduce((sum, row) => sum + (Number(row.points) || 0), 0);
@@ -225,6 +233,10 @@ function QuestionForm({ examId }: { examId: string }) {
         return;
     }
 
+    if (questionImage) {
+      payload.image = questionImage;
+    }
+
     addQuestion.mutate(payload, {
       onSuccess: () => {
         toast.success("سؤال اضافه شد");
@@ -245,6 +257,12 @@ function QuestionForm({ examId }: { examId: string }) {
             <Label>متن سؤال</Label>
             <Textarea value={questionText} onChange={(e) => setQuestionText(e.target.value)} required />
           </div>
+
+          <QuestionImageEditor
+            value={questionImage}
+            onChange={setQuestionImage}
+            previewQuestionText={questionText}
+          />
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">

@@ -6,13 +6,44 @@
 # ? کلاس Question باشد. این تضمین می‌کند Grading Engine هیچ‌وقت به منبع ورودی
 # ? وابسته نشود.
 
+import base64
+import re
 import uuid
 from datetime import datetime, timezone
+from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from domain.models.enums import QuestionType
 from domain.models.rubric import Rubric
+
+_IMAGE_DATA_URL_RE = re.compile(
+    r"^data:image/(?:png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$",
+    re.IGNORECASE,
+)
+
+
+class QuestionImage(BaseModel):
+    """تصویر پیوست‌شده به صورت سؤال با تنظیم ابعاد و جایگاه نمایش."""
+
+    image_data_url: str = Field(min_length=1)
+    placement: Literal["above", "below", "left", "right"] = "below"
+    width_percent: int = Field(default=60, ge=15, le=100)
+    max_height_px: int | None = Field(default=None, ge=40, le=1200)
+
+    @field_validator("image_data_url")
+    @classmethod
+    def validate_data_url(cls, value: str) -> str:
+        match = _IMAGE_DATA_URL_RE.match(value.strip())
+        if not match:
+            raise ValueError(
+                "image_data_url must be a valid base64 image data URL (png/jpeg/webp/gif)"
+            )
+        try:
+            base64.b64decode(match.group(1), validate=True)
+        except Exception as error:
+            raise ValueError("image_data_url contains invalid base64 data") from error
+        return value.strip()
 
 
 class CorrectAnswer(BaseModel):
@@ -52,6 +83,9 @@ class Question(BaseModel):
 
     # ? فقط برای MULTIPLE_CHOICE - لیست گزینه‌ها برای نمایش به معلم/دانش‌آموز
     options: list[str] | None = None
+
+    # ? تصویر اختیاری داخل صورت سؤال (نمودار، شکل هندسی و ...) با ابعاد و جایگاه
+    image: QuestionImage | None = None
 
     # ? برچسب موضوعی ساده (مثلاً "فتوسنتز") - برای تحلیل نقاط قوت/ضعف در
     # ? فاز Analytics آینده. عمداً یک رشته ساده است، نه یک Entity جدا (Topic)،

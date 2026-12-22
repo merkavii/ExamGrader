@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, FileArchive, FileSpreadsheet, FileText, Printer, UserPlus } from "lucide-react";
+import { Download, FileArchive, FileSpreadsheet, FileText, ImageIcon, Printer, UserPlus } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ApiError } from "@/api/client";
 import { examsApi } from "@/api/exams";
@@ -14,6 +14,7 @@ import { gradingApi } from "@/api/grading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -21,12 +22,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { PageHeader } from "@/components/common/PageHeader";
+import { QuestionContentWithImage, QuestionImageEditor } from "@/components/common/QuestionImageBlock";
 import {
   GradingMethodBadge,
   GradingStatusBadge,
   questionTypeLabel,
 } from "@/components/common/StatusBadges";
-import { useExam, usePrintableExamPreview } from "@/hooks/useExams";
+import { useExam, usePrintableExamPreview, useUpdateQuestionImage } from "@/hooks/useExams";
 import { useStudents } from "@/hooks/useStudents";
 import { useImportAnswersCsv, useSheetStatuses } from "@/hooks/useSheets";
 import {
@@ -37,7 +39,7 @@ import {
   useGradeSingleSheet,
 } from "@/hooks/useGrading";
 import { useExamAnalytics } from "@/hooks/useAnalytics";
-import type { Question, SheetProcessingItem } from "@/types/domain";
+import type { Question, QuestionImage, SheetProcessingItem } from "@/types/domain";
 
 export function ExamDetailPage() {
   const { examId } = useParams<{ examId: string }>();
@@ -64,7 +66,7 @@ export function ExamDetailPage() {
         </TabsList>
 
         <TabsContent value="questions">
-          <QuestionsTab questions={exam.questions} />
+          <QuestionsTab examId={examId} questions={exam.questions} />
         </TabsContent>
         <TabsContent value="printable">
           <PrintableTab examId={examId} hasQuestions={exam.questions.length > 0} />
@@ -88,7 +90,7 @@ export function ExamDetailPage() {
 
 // * --------------------------------- تب سؤال‌ها ---------------------------------
 
-function QuestionsTab({ questions }: { questions: Question[] }) {
+function QuestionsTab({ examId, questions }: { examId: string; questions: Question[] }) {
   if (questions.length === 0) {
     return <EmptyState title="هنوز سؤالی به این آزمون اضافه نشده" />;
   }
@@ -97,25 +99,80 @@ function QuestionsTab({ questions }: { questions: Question[] }) {
       {questions.map((question, index) => (
         <Card key={question.id}>
           <CardContent className="flex items-start justify-between gap-4 p-4">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">
-                {index + 1}. {question.question_text}
-              </p>
+            <div className="min-w-0 flex-1 space-y-2">
+              <QuestionContentWithImage
+                questionText={question.question_text}
+                image={question.image}
+                prefix={`${index + 1}.`}
+              />
               {question.options && (
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   گزینه‌ها: {question.options.join("، ")}
                 </p>
               )}
             </div>
-            <div className="flex shrink-0 flex-col items-end gap-1">
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
               <Badge variant="outline">{questionTypeLabel(question.question_type)}</Badge>
               <Badge variant="secondary">{question.max_score} نمره</Badge>
               {question.topic && <Badge variant="success">{question.topic}</Badge>}
+              <QuestionImageDialog examId={examId} question={question} />
             </div>
           </CardContent>
         </Card>
       ))}
     </div>
+  );
+}
+
+function QuestionImageDialog({ examId, question }: { examId: string; question: Question }) {
+  const [open, setOpen] = useState(false);
+  const [draftImage, setDraftImage] = useState<QuestionImage | null>(question.image ?? null);
+  const updateImage = useUpdateQuestionImage(examId);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (nextOpen) {
+      setDraftImage(question.image ?? null);
+    }
+  };
+
+  const handleSave = () => {
+    updateImage.mutate(
+      { questionId: question.id, image: draftImage },
+      {
+        onSuccess: () => {
+          toast.success("تصویر سؤال به‌روزرسانی شد");
+          setOpen(false);
+        },
+        onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در ذخیره تصویر"),
+      }
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs">
+          <ImageIcon className="h-3.5 w-3.5" />
+          {question.image ? "ویرایش تصویر" : "افزودن تصویر"}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>تنظیم تصویر صورت سؤال</DialogTitle>
+        </DialogHeader>
+        <QuestionImageEditor
+          value={draftImage}
+          onChange={setDraftImage}
+          previewQuestionText={question.question_text}
+        />
+        <DialogFooter>
+          <Button type="button" onClick={handleSave} disabled={updateImage.isPending}>
+            {updateImage.isPending ? "در حال ذخیره..." : "ذخیره تصویر"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

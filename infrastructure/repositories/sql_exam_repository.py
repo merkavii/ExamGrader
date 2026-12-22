@@ -8,7 +8,7 @@
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from domain.models.exam import Exam, Question
+from domain.models.exam import Exam, Question, QuestionImage
 from infrastructure.database.mappers import (
     exam_from_orm,
     exam_to_orm,
@@ -64,6 +64,16 @@ class SqlExamRepository:
     def add_question(self, question: Question) -> None:
         self._session.add(question_to_orm(question))
         self._session.commit()
+
+    def update_question_image(
+        self, question_id: str, image: QuestionImage | None
+    ) -> Question | None:
+        orm_question = self._session.get(QuestionORM, question_id)
+        if not orm_question:
+            return None
+        orm_question.image = image.model_dump() if image else None
+        self._session.commit()
+        return question_from_orm(orm_question)
 
     def get_question(self, question_id: str) -> Question | None:
         orm_question = self._session.get(QuestionORM, question_id)

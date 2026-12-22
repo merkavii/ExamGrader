@@ -2,7 +2,7 @@
 # *                          Manual Input Handler
 # * ==============================================================================
 
-from domain.models.exam import CorrectAnswer, Question
+from domain.models.exam import CorrectAnswer, Question, QuestionImage
 from domain.models.student import AnswerContent, StudentAnswer
 from normalization.number_normalizer import normalize_unit
 from normalization.text_normalizer import normalize_text
@@ -33,6 +33,7 @@ def build_question_from_manual_input(
     rubric=None,
     options: list[str] | None = None,
     topic: str | None = None,
+    image: QuestionImage | None = None,
 ) -> Question:
     normalized_options = (
         [normalize_text(option) for option in options] if options else None
@@ -47,6 +48,7 @@ def build_question_from_manual_input(
         numeric_tolerance=numeric_tolerance,
         rubric=rubric,
         options=normalized_options,
+        image=image,
         topic=normalize_text(topic) if topic else None,
     )
 

@@ -2,20 +2,28 @@
 # *                          Router: Exams / Questions
 # * ==============================================================================
 
+import base64
 import io
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response, StreamingResponse
+from PIL import Image, UnidentifiedImageError
 
 from app.dependencies import ExamRepositoryDep, ExamSheetRendererDep
-from app.schemas import ExamCreateRequest, QuestionCreateRequest
+from app.schemas import (
+    ExamCreateRequest,
+    QuestionCreateRequest,
+    QuestionImageUpdateRequest,
+    UploadedQuestionImageResponse,
+)
 from domain.models.exam import Exam, Question
 from export.exam_sheet_renderer import (
     ExamSheetRenderOptions,
     PrintableExamPreviewResponse,
 )
 from input.manual.manual_input_handler import build_question_from_manual_input
+from input.validation import InputValidationError, validate_image_upload
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
@@ -59,10 +67,66 @@ def add_question(
         numeric_tolerance=request.numeric_tolerance,
         rubric=request.rubric,
         options=request.options,
+        image=request.image,
         topic=request.topic,
     )
     exam_repository.add_question(question)
     return question
+
+
+@router.post("/upload-question-image", response_model=UploadedQuestionImageResponse)
+async def upload_question_image(
+    image: UploadFile = File(...),
+) -> UploadedQuestionImageResponse:
+    raw_bytes = await image.read()
+    try:
+        validate_image_upload(
+            raw_bytes,
+            image.content_type,
+            image.filename,
+        )
+        with Image.open(io.BytesIO(raw_bytes)) as pil_img:
+            pil_img.load()
+            width, height = pil_img.size
+            # ? اگر تصویر خیلی بزرگ بود برای سبک‌ماندن برگه، با حفظ نسبت کوچک‌تر می‌کنیم
+            max_side = 1600
+            if max(width, height) > max_side:
+                pil_img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+                width, height = pil_img.size
+            out = io.BytesIO()
+            fmt = "PNG" if pil_img.mode in ("RGBA", "LA", "P") else "JPEG"
+            if fmt == "JPEG" and pil_img.mode != "RGB":
+                pil_img = pil_img.convert("RGB")
+            pil_img.save(out, format=fmt, quality=90 if fmt == "JPEG" else None)
+            encoded = base64.b64encode(out.getvalue()).decode("ascii")
+            mime = "image/png" if fmt == "PNG" else "image/jpeg"
+    except InputValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(status_code=400, detail="فایل تصویر خراب یا نامعتبر است.")
+
+    return UploadedQuestionImageResponse(
+        image_data_url=f"data:{mime};base64,{encoded}",
+        width=width,
+        height=height,
+    )
+
+
+@router.patch("/{exam_id}/questions/{question_id}/image", response_model=Question)
+def update_question_image(
+    exam_id: str,
+    question_id: str,
+    request: QuestionImageUpdateRequest,
+    exam_repository: ExamRepositoryDep,
+) -> Question:
+    if not exam_repository.get_by_id(exam_id):
+        raise HTTPException(status_code=404, detail="Exam not found")
+    existing = exam_repository.get_question(question_id)
+    if not existing or existing.exam_id != exam_id:
+        raise HTTPException(status_code=404, detail="Question not found")
+    updated = exam_repository.update_question_image(question_id, request.image)
+    assert updated is not None
+    return updated
 
 
 @router.get("/{exam_id}/questions", response_model=list[Question])

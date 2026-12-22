@@ -2,8 +2,14 @@
 // *                          API: Exams / Questions
 // * ==============================================================================
 
-import { API_BASE_URL, apiRequest } from "./client";
-import type { Exam, PrintableExamPreview, Question } from "@/types/domain";
+import { API_BASE_URL, apiRequest, apiUpload } from "./client";
+import type {
+  Exam,
+  PrintableExamPreview,
+  Question,
+  QuestionImage,
+  UploadedQuestionImage,
+} from "@/types/domain";
 import type { ExamCreateRequest, QuestionCreateRequest } from "@/types/requests";
 
 export interface PrintableExamParams {
@@ -47,6 +53,18 @@ export const examsApi = {
     apiRequest<Question>(`/exams/${examId}/questions`, {
       method: "POST",
       body: payload,
+    }),
+
+  uploadQuestionImage: (imageFile: File) => {
+    const formData = new FormData();
+    formData.append("image", imageFile);
+    return apiUpload<UploadedQuestionImage>("/exams/upload-question-image", formData);
+  },
+
+  updateQuestionImage: (examId: string, questionId: string, image: QuestionImage | null) =>
+    apiRequest<Question>(`/exams/${examId}/questions/${questionId}/image`, {
+      method: "PATCH",
+      body: { image },
     }),
 
   previewPrintable: (examId: string, params: PrintableExamParams = {}) =>

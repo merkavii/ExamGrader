@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { PageHeader } from "@/components/common/PageHeader";
+import { QuestionContentWithImage } from "@/components/common/QuestionImageBlock";
 import { GradingMethodBadge, GradingStatusBadge } from "@/components/common/StatusBadges";
 import { useExam } from "@/hooks/useExams";
 import { useStudent } from "@/hooks/useStudents";
@@ -84,8 +85,12 @@ export function GradeResultPage() {
           return (
             <Card key={result.id}>
               <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  {question?.question_text ?? "سؤال"}
+                <CardTitle className="min-w-0 flex-1 text-sm font-medium">
+                  <QuestionContentWithImage
+                    questionText={question?.question_text ?? "سؤال"}
+                    image={question?.image}
+                    className="text-sm font-medium"
+                  />
                 </CardTitle>
                 <div className="flex shrink-0 gap-2">
                   <GradingStatusBadge status={result.status} />

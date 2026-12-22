@@ -9,6 +9,7 @@ import type {
   AnswerContent,
   AnswerSource,
   CorrectAnswer,
+  QuestionImage,
   QuestionType,
   Rubric,
 } from "./domain";
@@ -25,6 +26,7 @@ export interface QuestionCreateRequest {
   numeric_tolerance?: number | null;
   rubric?: Rubric | null;
   options?: string[] | null;
+  image?: QuestionImage | null;
   topic?: string | null;
 }
 

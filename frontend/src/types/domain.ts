@@ -57,6 +57,21 @@ export interface Rubric {
   criteria: RubricCriterion[];
 }
 
+export type QuestionImagePlacement = "above" | "below" | "left" | "right";
+
+export interface QuestionImage {
+  image_data_url: string;
+  placement: QuestionImagePlacement;
+  width_percent: number;
+  max_height_px?: number | null;
+}
+
+export interface UploadedQuestionImage {
+  image_data_url: string;
+  width: number;
+  height: number;
+}
+
 export interface Question {
   id: string;
   exam_id: string;
@@ -67,6 +82,7 @@ export interface Question {
   numeric_tolerance?: number | null;
   rubric?: Rubric | null;
   options?: string[] | null;
+  image?: QuestionImage | null;
   topic?: string | null;
 }
 

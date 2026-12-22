@@ -135,6 +135,8 @@ def test_migration_upgrades_legacy_student_answers_table():
     run_migrations(engine)
 
     with engine.connect() as conn:
+        q_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(questions)")).fetchall()}
+        assert "image" in q_cols
         cols = {row[1] for row in conn.execute(text("PRAGMA table_info(student_answers)")).fetchall()}
         assert {"image_quality", "extracted_text", "source_metadata"}.issubset(cols)
         rows = conn.execute(text("SELECT id FROM student_answers")).fetchall()

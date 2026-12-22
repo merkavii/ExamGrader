@@ -5,7 +5,7 @@
 from pydantic import BaseModel, Field
 
 from domain.models.enums import AnswerSource, GradingStatus, QuestionType
-from domain.models.exam import CorrectAnswer
+from domain.models.exam import CorrectAnswer, QuestionImage
 from domain.models.grading_result import GradeResult
 from domain.models.rubric import Rubric
 from domain.models.student import AnswerContent
@@ -23,7 +23,18 @@ class QuestionCreateRequest(BaseModel):
     numeric_tolerance: float | None = Field(default=None, ge=0)
     rubric: Rubric | None = None
     options: list[str] | None = None
+    image: QuestionImage | None = None
     topic: str | None = None
+
+
+class QuestionImageUpdateRequest(BaseModel):
+    image: QuestionImage | None = None
+
+
+class UploadedQuestionImageResponse(BaseModel):
+    image_data_url: str
+    width: int
+    height: int
 
 
 class SchoolClassCreateRequest(BaseModel):

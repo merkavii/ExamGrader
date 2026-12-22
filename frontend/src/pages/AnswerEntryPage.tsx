@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { ErrorState, LoadingState } from "@/components/common/StateViews";
 import { PageHeader } from "@/components/common/PageHeader";
+import { QuestionContentWithImage } from "@/components/common/QuestionImageBlock";
 import { useExam } from "@/hooks/useExams";
 import { useStudent } from "@/hooks/useStudents";
 import {
@@ -192,7 +193,12 @@ export function AnswerEntryPage() {
             <Card key={question.id}>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium">
-                  {index + 1}. {question.question_text}
+                  <QuestionContentWithImage
+                    questionText={question.question_text}
+                    image={question.image}
+                    prefix={`${index + 1}.`}
+                    className="text-sm font-medium"
+                  />
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">

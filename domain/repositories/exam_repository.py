@@ -8,7 +8,7 @@
 
 from typing import Protocol
 
-from domain.models.exam import Exam, Question
+from domain.models.exam import Exam, Question, QuestionImage
 
 
 class ExamRepository(Protocol):
@@ -23,6 +23,10 @@ class ExamRepository(Protocol):
     # ? اضافه‌شده در فاز ۱: معلم باید بتواند بعد از ساخت آزمون، سؤال‌ها را
     # ? یکی‌یکی اضافه کند - نیازی به بازنویسی کل Exam نیست.
     def add_question(self, question: Question) -> None: ...
+
+    def update_question_image(
+        self, question_id: str, image: QuestionImage | None
+    ) -> Question | None: ...
 
     def get_question(self, question_id: str) -> Question | None: ...
 

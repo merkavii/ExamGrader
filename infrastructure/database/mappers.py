@@ -6,7 +6,7 @@
 # ? ORM را به Domain (یا برعکس) تبدیل کند - این جلوی پخش‌شدن این منطق در کل
 # ? پروژه را می‌گیرد و اگر ساختار ORM عوض شود، فقط همین فایل تغییر می‌کند.
 
-from domain.models.exam import CorrectAnswer, Exam, Question
+from domain.models.exam import CorrectAnswer, Exam, Question, QuestionImage
 from domain.models.grading_result import ConfidenceScore, GradeHistoryEntry, GradeResult
 from domain.models.rubric import Rubric
 from domain.models.school_class import SchoolClass
@@ -33,6 +33,7 @@ def question_to_orm(question: Question) -> QuestionORM:
         numeric_tolerance=question.numeric_tolerance,
         rubric=question.rubric.model_dump() if question.rubric else None,
         options=question.options,
+        image=question.image.model_dump() if question.image else None,
         topic=question.topic,
     )
 
@@ -48,6 +49,7 @@ def question_from_orm(orm_question: QuestionORM) -> Question:
         numeric_tolerance=orm_question.numeric_tolerance,
         rubric=Rubric(**orm_question.rubric) if orm_question.rubric else None,
         options=orm_question.options,
+        image=QuestionImage(**orm_question.image) if orm_question.image else None,
         topic=orm_question.topic,
     )
 

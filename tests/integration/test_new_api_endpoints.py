@@ -155,6 +155,39 @@ def test_pdf_csv_processing_status_report_and_answer_correction(client: TestClie
     )
     assert bad_page.status_code == 404
 
+    # * 5c. Upload question image + attach/update on question + render printable
+    q_img = Image.new("RGB", (180, 90), color=(20, 140, 80))
+    q_buf = io.BytesIO()
+    q_img.save(q_buf, format="PNG")
+    upload_resp = client.post(
+        "/exams/upload-question-image",
+        files={"image": ("diagram.png", io.BytesIO(q_buf.getvalue()), "image/png")},
+    )
+    assert upload_resp.status_code == 200
+    data_url = upload_resp.json()["image_data_url"]
+    assert data_url.startswith("data:image/jpeg;base64,") or data_url.startswith("data:image/png;base64,")
+
+    patch_resp = client.patch(
+        f"/exams/{exam_id}/questions/{q1['id']}/image",
+        json={
+            "image": {
+                "image_data_url": data_url,
+                "placement": "left",
+                "width_percent": 45,
+                "max_height_px": 200,
+            }
+        },
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["image"]["placement"] == "left"
+    assert patch_resp.json()["image"]["width_percent"] == 45
+
+    printable_with_img = client.get(
+        f"/exams/{exam_id}/printable/preview",
+        params={"page_size": "a4", "target_pages": 1},
+    )
+    assert printable_with_img.status_code == 200
+
     # * 6. Delete exam cleanly
     del_resp = client.delete(f"/exams/{exam_id}")
     assert del_resp.status_code == 204

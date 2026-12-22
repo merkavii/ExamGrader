@@ -41,6 +41,7 @@ class QuestionORM(Base):
     numeric_tolerance: Mapped[float | None] = mapped_column(nullable=True)
     rubric: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     options: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    image: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     topic: Mapped[str | None] = mapped_column(String, nullable=True)
 
     exam: Mapped["ExamORM"] = relationship(back_populates="questions")

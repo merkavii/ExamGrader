@@ -272,6 +272,8 @@ class ExamSheetRenderer:
     def _estimate_question_weight(self, question: Question) -> float:
         text_lines = max(1, math.ceil(len(question.question_text) / 55))
         base = 2.0 + text_lines * 1.1
+        if question.image is not None:
+            base += 3.5 if question.image.placement in ("above", "below") else 2.0
         match question.question_type:
             case QuestionType.MULTIPLE_CHOICE:
                 opts = len(question.options or [])
@@ -362,6 +364,46 @@ class ExamSheetRenderer:
 
         return pages
 
+    def _decode_and_resize_question_image(
+        self, question: Question, content_w: float, scale: float
+    ) -> Image.Image | None:
+        if not question.image:
+            return None
+        try:
+            _, b64_part = question.image.image_data_url.split(",", 1)
+            raw = base64.b64decode(b64_part)
+            pil_img = Image.open(io.BytesIO(raw))
+            if pil_img.mode in ("RGBA", "LA") or (
+                pil_img.mode == "P" and "transparency" in pil_img.info
+            ):
+                rgba = pil_img.convert("RGBA")
+                bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                bg.paste(rgba, mask=rgba.split()[3])
+                pil_img = bg
+            elif pil_img.mode != "RGB":
+                pil_img = pil_img.convert("RGB")
+        except Exception:
+            return None
+
+        orig_w, orig_h = pil_img.size
+        if orig_w <= 0 or orig_h <= 0:
+            return None
+
+        pct = question.image.width_percent / 100.0
+        if question.image.placement in ("left", "right"):
+            pct = min(pct, 0.65)
+        target_w = max(24, int(content_w * pct))
+        target_h = max(24, int(orig_h * (target_w / orig_w)))
+
+        if question.image.max_height_px is not None:
+            cap_h = max(24, int(question.image.max_height_px * scale))
+            if target_h > cap_h:
+                ratio = cap_h / target_h
+                target_h = cap_h
+                target_w = max(24, int(target_w * ratio))
+
+        return pil_img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
     def _measure_question_block_height(
         self,
         draw: ImageDraw.ImageDraw,
@@ -371,9 +413,22 @@ class ExamSheetRenderer:
         scale: float,
         opts: ExamSheetRenderOptions,
     ) -> float:
-        lines = self._wrap_text(draw, question.question_text, font_q, content_w)
+        q_img = self._decode_and_resize_question_image(question, content_w, scale)
+        text_w = content_w - int(90 * scale)
+        if q_img is not None and question.image and question.image.placement in ("left", "right"):
+            text_w = max(120, content_w - q_img.width - int(110 * scale))
+
+        lines = self._wrap_text(draw, question.question_text, font_q, text_w)
         line_h = int(30 * scale)
-        h = len(lines) * line_h + int(22 * scale)
+        text_h = len(lines) * line_h
+
+        if q_img is not None and question.image:
+            if question.image.placement in ("left", "right"):
+                h = max(text_h, q_img.height) + int(22 * scale)
+            else:
+                h = text_h + q_img.height + int(34 * scale)
+        else:
+            h = text_h + int(22 * scale)
 
         if question.question_type == QuestionType.MULTIPLE_CHOICE:
             opt_count = len(question.options or [])
@@ -476,6 +531,7 @@ class ExamSheetRenderer:
         for offset, question in enumerate(page_questions):
             q_num = start_question_number + offset
             cursor_y = self._draw_question_block(
+                canvas_img=img,
                 draw=draw,
                 question=question,
                 q_number=q_num,
@@ -574,6 +630,7 @@ class ExamSheetRenderer:
 
     def _draw_question_block(
         self,
+        canvas_img: Image.Image,
         draw: ImageDraw.ImageDraw,
         question: Question,
         q_number: int,
@@ -588,13 +645,11 @@ class ExamSheetRenderer:
         extra_box_bonus: float = 0.0,
     ) -> float:
         pad = int(14 * scale)
-        inner_w = (right_x - left_x) - 2 * pad - int(90 * scale)
+        content_w = (right_x - left_x) - 2 * pad
+        q_img = self._decode_and_resize_question_image(question, content_w, scale)
+        placement = question.image.placement if (question.image and q_img is not None) else None
+
         score_label = f"({_to_persian_num(question.max_score)} نمره)"
-
-        header_text = f"{_to_persian_num(q_number)}. {question.question_text}"
-        q_lines = self._wrap_text(draw, header_text, font_q, inner_w)
-        line_h = int(30 * scale)
-
         # نوار بارم در سمت چپ سؤال
         self._draw_rtl_text(
             draw,
@@ -606,12 +661,50 @@ class ExamSheetRenderer:
         )
 
         y = top_y
-        for line in q_lines:
-            self._draw_rtl_text(draw, (right_x - pad, y), line, font_q, fill=(18, 22, 32))
-            y += line_h
+        line_h = int(30 * scale)
+        gap = int(14 * scale)
+        header_text = f"{_to_persian_num(q_number)}. {question.question_text}"
+
+        if placement == "above" and q_img is not None:
+            img_x = int(right_x - pad - q_img.width)
+            canvas_img.paste(q_img, (img_x, int(y)))
+            y += q_img.height + int(10 * scale)
+            inner_w = max(120, content_w - int(90 * scale))
+            for line in self._wrap_text(draw, header_text, font_q, inner_w):
+                self._draw_rtl_text(draw, (right_x - pad, y), line, font_q, fill=(18, 22, 32))
+                y += line_h
+        elif placement == "left" and q_img is not None:
+            img_x = int(left_x + pad)
+            img_y = int(y + int(24 * scale))
+            canvas_img.paste(q_img, (img_x, img_y))
+            text_w = max(120, content_w - q_img.width - gap - int(80 * scale))
+            text_y = y
+            for line in self._wrap_text(draw, header_text, font_q, text_w):
+                self._draw_rtl_text(draw, (right_x - pad, text_y), line, font_q, fill=(18, 22, 32))
+                text_y += line_h
+            y = max(text_y, img_y + q_img.height)
+        elif placement == "right" and q_img is not None:
+            img_x = int(right_x - pad - q_img.width)
+            canvas_img.paste(q_img, (img_x, int(y)))
+            text_right = img_x - gap
+            text_w = max(120, (text_right - (left_x + pad)) - int(85 * scale))
+            text_y = y
+            for line in self._wrap_text(draw, header_text, font_q, text_w):
+                self._draw_rtl_text(draw, (text_right, text_y), line, font_q, fill=(18, 22, 32))
+                text_y += line_h
+            y = max(text_y, y + q_img.height)
+        else:
+            inner_w = max(120, content_w - int(90 * scale))
+            for line in self._wrap_text(draw, header_text, font_q, inner_w):
+                self._draw_rtl_text(draw, (right_x - pad, y), line, font_q, fill=(18, 22, 32))
+                y += line_h
+            if placement == "below" and q_img is not None:
+                y += int(6 * scale)
+                img_x = int(right_x - pad - q_img.width)
+                canvas_img.paste(q_img, (img_x, int(y)))
+                y += q_img.height + int(6 * scale)
 
         y += int(6 * scale)
-        content_w = (right_x - left_x) - 2 * pad
 
         if question.question_type == QuestionType.MULTIPLE_CHOICE and question.options:
             col_w = content_w // 2

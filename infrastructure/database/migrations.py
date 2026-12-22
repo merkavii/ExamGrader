@@ -16,6 +16,13 @@ def run_migrations(engine: Engine) -> None:
         return
 
     with engine.begin() as conn:
+        q_cols = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(questions)")).fetchall()
+        }
+        if "image" not in q_cols:
+            conn.execute(text("ALTER TABLE questions ADD COLUMN image JSON"))
+
         cols = {
             row[1]
             for row in conn.execute(text("PRAGMA table_info(student_answers)")).fetchall()
