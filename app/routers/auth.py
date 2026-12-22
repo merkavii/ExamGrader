@@ -33,6 +33,9 @@ def register(
     except (DuplicateUsernameError, ValueError) as error:
         raise HTTPException(status_code=400, detail=str(error))
 
+    if user.role == UserRole.TEACHER:
+        user_repository.claim_legacy_teacher_records(user.id)
+
     token = create_access_token(user_id=user.id, role=user.role.value)
     return AuthTokenResponse(access_token=token, user=user)
 
@@ -46,6 +49,8 @@ def login(
         raise HTTPException(
             status_code=401, detail="نام کاربری/کد یا رمز عبور نادرست است."
         )
+    if user.role == UserRole.TEACHER:
+        user_repository.claim_legacy_teacher_records(user.id)
     token = create_access_token(user_id=user.id, role=user.role.value)
     return AuthTokenResponse(access_token=token, user=user)
 

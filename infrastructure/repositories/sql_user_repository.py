@@ -5,7 +5,7 @@
 from datetime import datetime, timezone
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from domain.models.user import (
@@ -26,6 +26,8 @@ from infrastructure.database.mappers import (
 from infrastructure.database.models import (
     ConnectionORM,
     ExamAttemptORM,
+    ExamORM,
+    SchoolClassORM,
     StudentORM,
     UserORM,
 )
@@ -174,6 +176,30 @@ class SqlUserRepository:
             )
         orm_users = self._session.scalars(stmt.limit(limit)).all()
         return [user_from_orm(u) for u in orm_users]
+
+    def claim_legacy_teacher_records(self, teacher_id: str) -> None:
+        """
+        اگر فقط یک معلم در سیستم ثبت شده باشد، آزمون‌ها و کلاس‌های قدیمی بدون مالک
+        (ساخته‌شده قبل از افزودن حساب کاربری) را به نام همین معلم ثبت می‌کند.
+        """
+        teacher_count = self._session.scalar(
+            select(func.count()).select_from(UserORM).where(
+                UserORM.role == UserRole.TEACHER.value
+            )
+        )
+        if teacher_count != 1:
+            return
+        self._session.execute(
+            update(ExamORM)
+            .where(ExamORM.owner_teacher_id.is_(None))
+            .values(owner_teacher_id=teacher_id)
+        )
+        self._session.execute(
+            update(SchoolClassORM)
+            .where(SchoolClassORM.owner_teacher_id.is_(None))
+            .values(owner_teacher_id=teacher_id)
+        )
+        self._session.commit()
 
 
 class SqlConnectionRepository:
