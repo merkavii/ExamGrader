@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.dependencies import (
+    ExamAttemptRepositoryDep,
     ExamRepositoryDep,
     GradeResultRepositoryDep,
     GradingServiceDep,
@@ -18,7 +19,7 @@ from app.dependencies import (
 )
 from app.routers.exams import _ensure_exam_access
 from app.schemas import ExamProcessingStatusResponse, SheetProcessingItem
-from domain.models.enums import GradingStatus
+from domain.models.enums import AnswerSource, GradingStatus
 from domain.models.grading_result import GradeHistoryEntry, GradeResult
 from grading.aggregator import ExamScoreSummary, ScoreAggregator
 from grading.grading_service import ExamNotFoundError, StudentNotFoundError
@@ -108,6 +109,7 @@ def get_exam_processing_status(
     student_repository: StudentRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
     grade_result_repository: GradeResultRepositoryDep,
+    exam_attempt_repository: ExamAttemptRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> ExamProcessingStatusResponse:
     exam = exam_repository.get_by_id(exam_id)
@@ -119,8 +121,11 @@ def get_exam_processing_status(
     all_results = grade_result_repository.get_by_exam(exam_id)
 
     answers_by_student: dict[str, set[str]] = {}
+    online_students: set[str] = set()
     for ans in all_answers:
         answers_by_student.setdefault(ans.student_id, set()).add(ans.question_id)
+        if ans.source == AnswerSource.API:
+            online_students.add(ans.student_id)
 
     results_by_student: dict[str, list[GradeResult]] = {}
     for res in all_results:
@@ -166,6 +171,11 @@ def get_exam_processing_status(
             else:
                 overall_status = GradingStatus.GRADED
 
+        attempt = exam_attempt_repository.get_by_exam_and_student(exam_id, sid)
+        is_online = sid in online_students or bool(
+            attempt and attempt.status == "submitted"
+        )
+
         sheet_items.append(
             SheetProcessingItem(
                 student_id=sid,
@@ -180,6 +190,7 @@ def get_exam_processing_status(
                 max_total_score=max_total_score,
                 percentage=percentage,
                 overall_status=overall_status,
+                is_online_submission=is_online,
             )
         )
 

@@ -4,9 +4,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { FileText, ImagePlus, Sparkles } from "lucide-react";
+import { FileText, ImagePlus, Lock, Sparkles } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -62,6 +62,42 @@ export function AnswerEntryPage() {
   if (examLoading) return <LoadingState />;
   if (isError) return <ErrorState error={error} />;
   if (!exam || !examId || !studentId) return null;
+
+  const isOnlineSubmission = Boolean(existingAnswers?.some((a) => a.source === "api"));
+
+  if (isOnlineSubmission) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-6">
+        <PageHeader
+          title={`برگه آنلاین - ${student?.full_name ?? "..."}`}
+          description={exam.title}
+        />
+        <Card className="border-amber-500/40 bg-amber-500/5">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base text-amber-700 dark:text-amber-300">
+              <Lock className="h-5 w-5" />
+              پاسخ‌های ثبت‌شدهٔ آنلاین غیرقابل ویرایش هستند
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            <p className="text-muted-foreground">
+              این دانش‌آموز آزمون را به‌صورت آنلاین حل و ارسال کرده است. برای حفظ صحت سوابق، معلم امکان تغییر دادن پاسخِ ثبت‌شدهٔ دانش‌آموز را ندارد و فقط می‌تواند نمره یا دلیل تصحیح را در صفحه نتایج اصلاح کند.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild>
+                <Link to={`/exams/${examId}/students/${studentId}/result`}>
+                  مشاهده پاسخ‌ها و کارنامه
+                </Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link to={`/exams/${examId}`}>بازگشت به آزمون</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const updateAnswer = (questionId: string, content: AnswerContent) => {
     setAnswersByQuestion((prev) => ({ ...prev, [questionId]: content }));

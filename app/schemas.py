@@ -147,6 +147,7 @@ class SheetProcessingItem(BaseModel):
     max_total_score: float | None = None
     percentage: float | None = None
     overall_status: GradingStatus
+    is_online_submission: bool = False
 
 
 class ExamProcessingStatusResponse(BaseModel):

@@ -21,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { TrendBadge } from "@/components/common/StatusBadges";
+import { formatFaNumber } from "@/lib/formatNumber";
 import { useClass } from "@/hooks/useClasses";
 import { useDeleteStudent, useStudent } from "@/hooks/useStudents";
 import { useClassComparison, useStudentAnalytics } from "@/hooks/useAnalytics";
@@ -132,11 +133,11 @@ export function StudentDetailPage() {
                       <TableRow key={entry.exam_id}>
                         <TableCell className="font-medium">{entry.exam_title}</TableCell>
                         <TableCell>
-                          {entry.total_score} از {entry.max_total_score}
+                          {formatFaNumber(entry.total_score)} از {formatFaNumber(entry.max_total_score)}
                         </TableCell>
                         <TableCell>
                           <Badge variant={entry.percentage >= 50 ? "success" : "warning"}>
-                            {entry.percentage}٪
+                            {formatFaNumber(entry.percentage)}٪
                           </Badge>
                         </TableCell>
                         <TableCell>

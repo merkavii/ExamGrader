@@ -160,8 +160,10 @@ function OverrideDialogContent({ item, onDone }: { item: ReviewQueueItem; onDone
   const [correctedUnit, setCorrectedUnit] = useState(item.student_answer?.unit ?? "");
   const override = useOverrideGradeResult();
 
+  const isOcrExtracted = Boolean(item.extracted_text);
+
   const buildCorrectedAnswer = (): AnswerContent | undefined => {
-    if (!item.question_type) return undefined;
+    if (!isOcrExtracted || !item.question_type) return undefined;
     if (item.question_type === "numeric") {
       if (correctedNumeric.trim() === "") return undefined;
       return {
@@ -207,40 +209,46 @@ function OverrideDialogContent({ item, onDone }: { item: ReviewQueueItem; onDone
       <div className="space-y-1 rounded-md bg-muted p-3 text-sm text-muted-foreground">
         <p>دلیل فعلی سیستم: {result.reasoning}</p>
         {item.extracted_text && <p>متن استخراج‌شده: «{item.extracted_text}»</p>}
+        {!isOcrExtracted && (
+          <p className="pt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+            پاسخ دانش‌آموز غیرقابل ویرایش است؛ فقط می‌توانید نمره و توضیح معلم را اصلاح کنید.
+          </p>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {item.question_type === "numeric" ? (
-          <div className="grid grid-cols-2 gap-3">
+        {isOcrExtracted &&
+          (item.question_type === "numeric" ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="corrected-num">اصلاح متن خوانده‌شده عددی (OCR)</Label>
+                <Input
+                  id="corrected-num"
+                  type="number"
+                  step="any"
+                  value={correctedNumeric}
+                  onChange={(e) => setCorrectedNumeric(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="corrected-unit">واحد (اختیاری)</Label>
+                <Input
+                  id="corrected-unit"
+                  value={correctedUnit}
+                  onChange={(e) => setCorrectedUnit(e.target.value)}
+                />
+              </div>
+            </div>
+          ) : (
             <div className="space-y-2">
-              <Label htmlFor="corrected-num">اصلاح پاسخ عددی (اختیاری)</Label>
+              <Label htmlFor="corrected-answer">اصلاح متن خوانده‌شده از تصویر (OCR)</Label>
               <Input
-                id="corrected-num"
-                type="number"
-                step="any"
-                value={correctedNumeric}
-                onChange={(e) => setCorrectedNumeric(e.target.value)}
+                id="corrected-answer"
+                value={correctedText}
+                onChange={(e) => setCorrectedText(e.target.value)}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="corrected-unit">واحد (اختیاری)</Label>
-              <Input
-                id="corrected-unit"
-                value={correctedUnit}
-                onChange={(e) => setCorrectedUnit(e.target.value)}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <Label htmlFor="corrected-answer">اصلاح پاسخ دانش‌آموز (اختیاری)</Label>
-            <Input
-              id="corrected-answer"
-              value={correctedText}
-              onChange={(e) => setCorrectedText(e.target.value)}
-            />
-          </div>
-        )}
+          ))}
 
         <div className="space-y-2">
           <Label htmlFor="override-score">نمره نهایی (حداکثر {result.max_score})</Label>

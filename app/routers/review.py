@@ -5,6 +5,7 @@
 from fastapi import APIRouter, HTTPException
 
 from app.dependencies import (
+    ExamAttemptRepositoryDep,
     ExamRepositoryDep,
     GradeResultRepositoryDep,
     StudentAnswerRepositoryDep,
@@ -14,6 +15,7 @@ from app.dependencies import (
 from app.routers.exams import _ensure_exam_access
 from app.schemas import ReviewQueueItemResponse, TeacherOverrideRequest
 from confidence.review_queue import InvalidOverrideScoreError, ReviewQueue
+from domain.models.enums import AnswerSource
 from domain.models.grading_result import GradeHistoryEntry, GradeResult
 from domain.models.student import StudentAnswer
 
@@ -118,6 +120,7 @@ def override_grade_result(
     grade_result_repository: GradeResultRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
     exam_repository: ExamRepositoryDep,
+    exam_attempt_repository: ExamAttemptRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> GradeResult:
     existing = grade_result_repository.get_by_id(grade_result_id)
@@ -128,9 +131,19 @@ def override_grade_result(
         _ensure_exam_access(exam, current_teacher)
 
     if request.corrected_answer is not None:
+        attempt = exam_attempt_repository.get_by_exam_and_student(
+            existing.exam_id, existing.student_id
+        )
         existing_answer = student_answer_repository.get_by_triple(
             existing.exam_id, existing.student_id, existing.question_id
         )
+        if (attempt and attempt.status == "submitted") or (
+            existing_answer and existing_answer.source == AnswerSource.API
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="پاسخ ثبت‌شدهٔ آنلاین دانش‌آموز قابل ویرایش نیست؛ فقط می‌توانید نمره و دلیل تصحیح را اصلاح کنید.",
+            )
         if existing_answer:
             updated_answer = existing_answer.model_copy(
                 update={"answer_content": request.corrected_answer}

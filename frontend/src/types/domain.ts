@@ -223,6 +223,7 @@ export interface SheetProcessingItem {
   max_total_score?: number | null;
   percentage?: number | null;
   overall_status: GradingStatus;
+  is_online_submission?: boolean;
 }
 
 export interface ExamProcessingStatus {

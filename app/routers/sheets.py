@@ -6,6 +6,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.dependencies import (
     CSVInputProcessorDep,
+    ExamAttemptRepositoryDep,
     ExamRepositoryDep,
     ImageInputProcessorDep,
     PDFInputProcessorDep,
@@ -19,6 +20,7 @@ from app.schemas import (
     SheetStatusResponse,
     SheetSubmitRequest,
 )
+from domain.models.enums import AnswerSource
 from domain.models.student import StudentAnswer
 from extraction.answer_sheet_extractor import AnswerSheetExtractionResult
 from input.manual.manual_input_handler import build_student_answer_from_manual_input
@@ -36,6 +38,7 @@ def submit_sheet(
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
+    exam_attempt_repository: ExamAttemptRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> list[StudentAnswer]:
     exam = exam_repository.get_by_id(exam_id)
@@ -44,6 +47,16 @@ def submit_sheet(
     _ensure_exam_access(exam, current_teacher)
     if not student_repository.get_by_id(student_id):
         raise HTTPException(status_code=404, detail="Student not found")
+
+    attempt = exam_attempt_repository.get_by_exam_and_student(exam_id, student_id)
+    existing_answers = student_answer_repository.get_by_student_and_exam(student_id, exam_id)
+    if (attempt and attempt.status == "submitted") or any(
+        ans.source == AnswerSource.API for ans in existing_answers
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="پاسخ‌های ثبت‌شدهٔ آنلاین دانش‌آموز غیرقابل ویرایش هستند.",
+        )
 
     valid_question_ids = {q.id for q in exam_repository.list_questions(exam_id)}
 

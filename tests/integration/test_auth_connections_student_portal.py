@@ -364,6 +364,33 @@ def test_rbac_class_assignment_protected_exam_crud_and_permanent_history(client:
     assert dash["graded_sheet_count"] == 1
     assert len(client.get(f"/exams/{exam['id']}/results", headers=t_hdr).json()) == 1
 
+    # Teacher CANNOT modify student's online-submitted answer
+    tamper_res = client.post(
+        f"/exams/{exam['id']}/students/{s_connected['user']['id']}/answers",
+        headers=t_hdr,
+        json={
+            "answers": [
+                {"question_id": q1["id"], "answer_content": {"numeric_value": 999}}
+            ]
+        },
+    )
+    assert tamper_res.status_code == 403
+
+    grade_res_list = client.get(
+        f"/exams/{exam['id']}/students/{s_connected['user']['id']}/results",
+        headers=t_hdr,
+    ).json()
+    tamper_override = client.post(
+        f"/review-queue/{grade_res_list[0]['id']}/override",
+        headers=t_hdr,
+        json={
+            "final_score": 8,
+            "teacher_reasoning": "تصحیح",
+            "corrected_answer": {"numeric_value": 999},
+        },
+    )
+    assert tamper_override.status_code == 403
+
     # Re-submitting is rejected
     dup_sub = client.post(
         f"/student/exams/{exam['id']}/submit",
