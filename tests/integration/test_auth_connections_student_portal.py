@@ -344,7 +344,7 @@ def test_rbac_class_assignment_protected_exam_crud_and_permanent_history(client:
     assert len(u_body["questions"]) == 1
     assert "correct_answer" not in u_body["questions"][0]
 
-    # Submit student exam
+    # Submit student exam -> auto-grades immediately and shows up for teacher
     sub_res = client.post(
         f"/student/exams/{exam['id']}/submit",
         headers=s_conn_hdr,
@@ -356,6 +356,13 @@ def test_rbac_class_assignment_protected_exam_crud_and_permanent_history(client:
     )
     assert sub_res.status_code == 200
     assert sub_res.json()["attempt_status"] == "submitted"
+    assert sub_res.json()["is_graded"] is True
+    assert sub_res.json()["total_score"] == 10
+
+    # Teacher sees graded sheet on dashboard and exam results without extra manual click
+    dash = client.get("/dashboard/summary", headers=t_hdr).json()
+    assert dash["graded_sheet_count"] == 1
+    assert len(client.get(f"/exams/{exam['id']}/results", headers=t_hdr).json()) == 1
 
     # Re-submitting is rejected
     dup_sub = client.post(

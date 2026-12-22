@@ -247,3 +247,103 @@
     transform: translateY(340px) rotate(320deg);
   }
 }
+
+/* * ==============================================================================
+ * *            True / False Tactile Circular Checkbox (Student Exam UI)
+ * * ============================================================================== */
+
+.tf-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  font-size: 16px;
+  user-select: none;
+}
+
+.tf-choice input {
+  position: absolute;
+  opacity: 0;
+  cursor: pointer;
+  height: 0;
+  width: 0;
+}
+
+.tf-checkmark {
+  position: relative;
+  flex-shrink: 0;
+  height: 2.3em;
+  width: 2.3em;
+  background-color: #d4d4d8;
+  border-radius: 50%;
+  transition: 0.35s ease-out;
+  box-shadow:
+    inset 0.07em 0.07em 0.12em #b3b3b3,
+    inset -0.07em -0.07em 0.12em #ffffff;
+}
+
+.dark .tf-checkmark {
+  background-color: hsl(222 25% 24%);
+  box-shadow:
+    inset 0.07em 0.07em 0.12em hsl(222 35% 14%),
+    inset -0.07em -0.07em 0.12em hsl(222 20% 34%);
+}
+
+.tf-choice--true input:checked ~ .tf-checkmark {
+  box-shadow:
+    inset -0.07em -0.07em 0.12em #008300,
+    inset 0.07em 0.07em 0.12em #9ef99e,
+    0.1em 0.1em 0.2em -0.05em rgba(0, 0, 0, 0.35);
+  background-color: rgb(79, 202, 79);
+}
+
+.tf-choice--false input:checked ~ .tf-checkmark {
+  box-shadow:
+    inset -0.07em -0.07em 0.12em #8b0000,
+    inset 0.07em 0.07em 0.12em #fca5a5,
+    0.1em 0.1em 0.2em -0.05em rgba(0, 0, 0, 0.35);
+  background-color: rgb(225, 68, 68);
+}
+
+.tf-checkmark::after,
+.tf-choice--false .tf-checkmark::before {
+  content: "";
+  position: absolute;
+  display: none;
+  transition: transform 0.35s ease-in-out;
+  transform-origin: center;
+}
+
+.tf-choice input:checked ~ .tf-checkmark::after,
+.tf-choice--false input:checked ~ .tf-checkmark::before {
+  display: block;
+}
+
+.tf-choice--true .tf-checkmark::after {
+  left: 0.98em;
+  top: 0.6em;
+  width: 0.3em;
+  height: 0.7em;
+  border: solid #ffffff;
+  border-width: 0 0.15em 0.15em 0;
+  transform: rotate(45deg);
+}
+
+.tf-choice--false .tf-checkmark::before,
+.tf-choice--false .tf-checkmark::after {
+  left: 1.08em;
+  top: 0.66em;
+  width: 0.15em;
+  height: 0.98em;
+  background-color: #ffffff;
+  border-radius: 999px;
+}
+
+.tf-choice--false .tf-checkmark::before {
+  transform: rotate(45deg);
+}
+
+.tf-choice--false .tf-checkmark::after {
+  transform: rotate(-45deg);
+}

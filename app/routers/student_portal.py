@@ -11,6 +11,7 @@ from app.dependencies import (
     ExamAttemptRepositoryDep,
     ExamRepositoryDep,
     GradeResultRepositoryDep,
+    GradingServiceDep,
     SchoolClassRepositoryDep,
     StudentAnswerRepositoryDep,
     StudentUserDep,
@@ -221,6 +222,7 @@ def submit_student_exam(
     exam_attempt_repository: ExamAttemptRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
     user_repository: UserRepositoryDep,
+    grading_service: GradingServiceDep,
 ) -> StudentHistoryItem:
     exam = exam_repository.get_by_id(exam_id)
     if not exam:
@@ -273,6 +275,20 @@ def submit_student_exam(
         student_answer_repository.save(answer)
 
     updated_attempt = exam_attempt_repository.mark_submitted(exam_id, current_student.id)
+
+    graded_results: list[GradeResult] = []
+    try:
+        graded_results = grading_service.grade_student(exam_id, current_student.id)
+    except Exception:
+        graded_results = []
+
+    is_graded = len(graded_results) > 0
+    summary = (
+        ScoreAggregator.aggregate(current_student.id, exam_id, graded_results)
+        if is_graded
+        else None
+    )
+
     teacher = (
         user_repository.get_by_id(exam.owner_teacher_id)
         if exam.owner_teacher_id
@@ -285,7 +301,11 @@ def submit_student_exam(
         started_at=updated_attempt.started_at,
         submitted_at=updated_attempt.submitted_at,
         attempt_status=updated_attempt.status,
-        is_graded=False,
+        is_graded=is_graded,
+        total_score=summary.total_score if summary else None,
+        max_total_score=summary.max_total_score if summary else None,
+        percentage=summary.percentage if summary else None,
+        needs_review_count=summary.needs_review_question_count if summary else 0,
     )
 
 

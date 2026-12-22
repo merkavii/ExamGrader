@@ -286,25 +286,41 @@ export function StudentTakeExamPage() {
                 )}
 
                 {q.question_type === "true_false" && (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-3">
                     {[
-                      { value: "true", label: "صحیح" },
-                      { value: "false", label: "غلط" },
-                    ].map((opt) => (
-                      <label
-                        key={opt.value}
-                        className="flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-sm hover:bg-accent"
-                      >
-                        <input
-                          type="radio"
-                          name={`q-${q.id}`}
-                          disabled={disabled}
-                          checked={current.selected_option === opt.value}
-                          onChange={() => updateAnswer(q.id, { selected_option: opt.value })}
-                        />
-                        <span>{opt.label}</span>
-                      </label>
-                    ))}
+                      { value: "true", label: "صحیح", modifier: "tf-choice--true" },
+                      { value: "false", label: "غلط", modifier: "tf-choice--false" },
+                    ].map((opt) => {
+                      const isChecked = current.selected_option === opt.value;
+                      return (
+                        <div
+                          key={opt.value}
+                          className={`rounded-xl border p-3 transition-colors ${
+                            isChecked
+                              ? opt.value === "true"
+                                ? "border-emerald-500/60 bg-emerald-500/10"
+                                : "border-rose-500/60 bg-rose-500/10"
+                              : "hover:bg-accent/50"
+                          }`}
+                        >
+                          <label className={`tf-choice ${opt.modifier} w-full`}>
+                            <input
+                              type="checkbox"
+                              disabled={disabled}
+                              checked={isChecked}
+                              onChange={() =>
+                                updateAnswer(
+                                  q.id,
+                                  isChecked ? {} : { selected_option: opt.value }
+                                )
+                              }
+                            />
+                            <div className="tf-checkmark" />
+                            <span className="text-sm font-semibold">{opt.label}</span>
+                          </label>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
