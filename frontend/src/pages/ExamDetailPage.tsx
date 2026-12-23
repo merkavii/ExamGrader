@@ -17,6 +17,7 @@ import {
   FileArchive,
   FileSpreadsheet,
   FileText,
+  HelpCircle,
   ImageIcon,
   Library,
   Lock,
@@ -25,6 +26,7 @@ import {
   Plus,
   Printer,
   RefreshCw,
+  Send,
   Settings,
   Trash2,
   UserPlus,
@@ -64,6 +66,7 @@ import {
   useDeleteQuestion,
   useExam,
   usePrintableExamPreview,
+  usePublishExamResults,
   useUpdateExam,
   useUpdateQuestionImage,
 } from "@/hooks/useExams";
@@ -87,6 +90,7 @@ export function ExamDetailPage() {
   const { data: statusData } = useExamProcessingStatus(examId);
   const { data: classes } = useClasses();
   const deleteExam = useDeleteExam();
+  const publishResults = usePublishExamResults(examId ?? "");
 
   if (isLoading) return <LoadingState />;
   if (isError) return <ErrorState error={error} />;
@@ -136,6 +140,28 @@ export function ExamDetailPage() {
               <Button variant="outline" size="sm" onClick={copyShareLink}>
                 <Copy className="h-4 w-4" />
                 کپی لینک یکتا
+              </Button>
+              <Button
+                variant={exam.results_published ? "outline" : "default"}
+                size="sm"
+                className="gap-1.5"
+                disabled={publishResults.isPending}
+                onClick={() => {
+                  const next = !exam.results_published;
+                  publishResults.mutate(next, {
+                    onSuccess: () =>
+                      toast.success(
+                        next
+                          ? "کارنامه‌های این آزمون برای دانش‌آموزان منتشر شد"
+                          : "کارنامه‌ها از دید دانش‌آموزان مخفی شد"
+                      ),
+                    onError: (err) =>
+                      toast.error(err instanceof ApiError ? err.detail : "خطا در تغییر وضعیت انتشار"),
+                  });
+                }}
+              >
+                <Send className="h-3.5 w-3.5" />
+                {exam.results_published ? "مخفی کردن کارنامه" : "انتشار کارنامه"}
               </Button>
               <ExamSettingsDialog exam={exam} />
 
@@ -211,6 +237,9 @@ export function ExamDetailPage() {
           ) : (
             <Badge variant="secondary">آزاد برای همه دانش‌آموزان متصل‌شده</Badge>
           )}
+          <Badge variant={exam.results_published ? "success" : "warning"}>
+            {exam.results_published ? "کارنامه منتشرشده" : "کارنامه مخفی (در انتظار انتشار شما)"}
+          </Badge>
         </div>
       </div>
 
@@ -268,6 +297,9 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
   const [targetClassId, setTargetClassId] = useState(exam.target_class_id ?? "all");
   const [accessPassword, setAccessPassword] = useState("");
   const [clearPassword, setClearPassword] = useState(false);
+  const [autoGradeAndPublish, setAutoGradeAndPublish] = useState(
+    Boolean(exam.auto_grade_and_publish)
+  );
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -279,6 +311,7 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
       setTargetClassId(exam.target_class_id ?? "all");
       setAccessPassword("");
       setClearPassword(false);
+      setAutoGradeAndPublish(Boolean(exam.auto_grade_and_publish));
     }
   }
 
@@ -298,6 +331,7 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
         clear_target_class: targetClassId === "all",
         access_password: accessPassword.trim() ? accessPassword.trim() : null,
         clear_password: clearPassword,
+        auto_grade_and_publish: autoGradeAndPublish,
       },
       {
         onSuccess: () => {
@@ -393,6 +427,23 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
               </label>
             )}
           </div>
+          <label className="flex cursor-pointer items-start gap-2 rounded-md border bg-secondary/30 p-2.5 text-xs">
+            <input
+              type="checkbox"
+              checked={autoGradeAndPublish}
+              onChange={(e) => setAutoGradeAndPublish(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-input"
+            />
+            <span className="flex items-center gap-1.5 font-medium">
+              تصحیح و ارسال خودکار کارنامه (در صورت نبود سؤال نیازمند بازبینی)
+              <span
+                className="text-muted-foreground"
+                title="پس از ارسال پاسخ توسط دانش‌آموز، سیستم آزمون را تصحیح می‌کند و اگر نیاز به بازبینی انسانی نباشد، نتیجه را فوراً منتشر می‌کند."
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+              </span>
+            </span>
+          </label>
           <DialogFooter>
             <Button type="submit" disabled={updateExam.isPending}>
               {updateExam.isPending ? "در حال ذخیره..." : "ذخیره تغییرات"}

@@ -99,7 +99,9 @@ export function StudentHistoryPage() {
                   ) : (
                     <Badge variant="secondary" className="gap-1">
                       <Clock className="h-3.5 w-3.5" />
-                      {item.attempt_status === "submitted" ? "ارسال‌شده - منتظر تصحیح" : "در حال انجام"}
+                      {item.attempt_status === "submitted"
+                        ? "ثبت‌شده — در انتظار انتشار کارنامه توسط معلم"
+                        : "در حال انجام"}
                     </Badge>
                   )}
                 </div>

@@ -18,6 +18,7 @@ from app.dependencies import (
 )
 from app.schemas import (
     ExamCreateRequest,
+    ExamPublishRequest,
     ExamUpdateRequest,
     QuestionCreateRequest,
     QuestionImageUpdateRequest,
@@ -66,6 +67,8 @@ def create_exam(
         starts_at=request.starts_at,
         ends_at=request.ends_at,
         has_password=bool(request.access_password and request.access_password.strip()),
+        auto_grade_and_publish=request.auto_grade_and_publish,
+        results_published=False,
     )
     exam_repository.save(exam, access_password=request.access_password)
     return exam_repository.get_by_id(exam.id) or exam
@@ -130,7 +133,25 @@ def update_exam(
         clear_target_class=request.clear_target_class,
         access_password=request.access_password,
         clear_password=request.clear_password,
+        auto_grade_and_publish=request.auto_grade_and_publish,
+        results_published=request.results_published,
     )
+    assert updated is not None
+    return updated
+
+
+@router.post("/{exam_id}/publish", response_model=Exam)
+def publish_exam_results(
+    exam_id: str,
+    request: ExamPublishRequest,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> Exam:
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+    updated = exam_repository.update_exam(exam_id=exam_id, results_published=request.publish)
     assert updated is not None
     return updated
 

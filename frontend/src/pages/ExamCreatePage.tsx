@@ -9,7 +9,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Plus, Sparkles, Trash2 } from "lucide-react";
+import { HelpCircle, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +37,7 @@ export function ExamCreatePage() {
   const [endsAt, setEndsAt] = useState("");
   const [targetClassId, setTargetClassId] = useState<string>("all");
   const [accessPassword, setAccessPassword] = useState("");
+  const [autoGradeAndPublish, setAutoGradeAndPublish] = useState(false);
 
   const createExam = useCreateExam();
   const { data: exam } = useExam(examId);
@@ -56,6 +57,7 @@ export function ExamCreatePage() {
         ends_at: endsAt ? new Date(endsAt).toISOString() : null,
         target_class_id: targetClassId !== "all" ? targetClassId : null,
         access_password: accessPassword.trim() ? accessPassword.trim() : null,
+        auto_grade_and_publish: autoGradeAndPublish,
       },
       {
         onSuccess: (created) => {
@@ -160,6 +162,29 @@ export function ExamCreatePage() {
                   </SelectContent>
                 </Select>
               </div>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border bg-secondary/30 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={autoGradeAndPublish}
+                  onChange={(e) => setAutoGradeAndPublish(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-input"
+                />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-medium">تصحیح و ارسال خودکار کارنامه (در صورت امکان)</span>
+                    <span
+                      className="inline-flex cursor-help text-muted-foreground hover:text-foreground"
+                      title="اگر فعال باشد، پس از ثبت نهایی پاسخ‌ها توسط دانش‌آموز، آزمون بلافاصله تصحیح شده و اگر هیچ سؤالی نیاز به بازبینی انسانی نداشته باشد، کارنامه فوراً به دانش‌آموز نمایش داده می‌شود. اگر غیرفعال باشد، کارنامه تا زمانی که خودتان دکمه «انتشار کارنامه» را بزنید مخفی می‌ماند."
+                    >
+                      <HelpCircle className="h-4 w-4" />
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    اگر خاموش باشد، نتیجه تا زمانی که خودتان در صفحه آزمون «انتشار کارنامه» را بزنید به دانش‌آموز نمایش داده نمی‌شود.
+                  </p>
+                </div>
+              </label>
 
               <Button type="submit" className="w-full" disabled={createExam.isPending || !title.trim()}>
                 {createExam.isPending ? "در حال ساخت..." : "ادامه و افزودن سؤال‌ها"}

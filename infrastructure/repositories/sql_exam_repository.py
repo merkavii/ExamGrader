@@ -40,6 +40,8 @@ class SqlExamRepository:
             existing.duration_minutes = exam.duration_minutes
             existing.starts_at = exam.starts_at
             existing.ends_at = exam.ends_at
+            existing.auto_grade_and_publish = exam.auto_grade_and_publish
+            existing.results_published = exam.results_published
             if pwd_hash is not None:
                 existing.access_password_hash = pwd_hash
         else:
@@ -60,6 +62,8 @@ class SqlExamRepository:
         clear_target_class: bool = False,
         access_password: str | None = None,
         clear_password: bool = False,
+        auto_grade_and_publish: bool | None = None,
+        results_published: bool | None = None,
     ) -> Exam | None:
         orm_exam = self._session.get(ExamORM, exam_id)
         if not orm_exam or orm_exam.is_deleted:
@@ -86,6 +90,10 @@ class SqlExamRepository:
             orm_exam.access_password_hash = None
         elif access_password is not None and access_password.strip():
             orm_exam.access_password_hash = hash_password(access_password.strip())
+        if auto_grade_and_publish is not None:
+            orm_exam.auto_grade_and_publish = auto_grade_and_publish
+        if results_published is not None:
+            orm_exam.results_published = results_published
         self._session.commit()
         return exam_from_orm(orm_exam)
 

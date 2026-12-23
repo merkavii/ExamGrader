@@ -50,6 +50,14 @@ def run_migrations(engine: Engine) -> None:
             conn.execute(text("ALTER TABLE exams ADD COLUMN share_token VARCHAR"))
         if "access_password_hash" not in exam_cols:
             conn.execute(text("ALTER TABLE exams ADD COLUMN access_password_hash VARCHAR"))
+        if "auto_grade_and_publish" not in exam_cols:
+            conn.execute(
+                text("ALTER TABLE exams ADD COLUMN auto_grade_and_publish BOOLEAN NOT NULL DEFAULT 0")
+            )
+        if "results_published" not in exam_cols:
+            conn.execute(
+                text("ALTER TABLE exams ADD COLUMN results_published BOOLEAN NOT NULL DEFAULT 0")
+            )
         if "is_deleted" not in exam_cols:
             conn.execute(text("ALTER TABLE exams ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0"))
 

@@ -54,6 +54,17 @@ def _exam_schedule_status(exam: Exam, now: datetime | None = None) -> str:
     return "open"
 
 
+def _can_student_view_results(exam: Exam, exam_results: list[GradeResult]) -> bool:
+    if not exam_results:
+        return False
+    if exam.results_published:
+        return True
+    if exam.auto_grade_and_publish:
+        has_pending_review = any(r.status.value == "needs_review" for r in exam_results)
+        return not has_pending_review
+    return False
+
+
 def _ensure_student_can_access_exam(
     exam: Exam,
     student_id: str,
@@ -126,7 +137,7 @@ def list_available_exams(
         )
         attempt = attempts_by_exam.get(exam.id)
         exam_results = results_by_exam.get(exam.id, [])
-        is_graded = len(exam_results) > 0
+        is_graded = _can_student_view_results(exam, exam_results)
         summary = (
             ScoreAggregator.aggregate(current_student.id, exam.id, exam_results)
             if is_graded
@@ -204,8 +215,9 @@ def unlock_exam_by_link(
         else None
     )
 
+    started_utc = _to_utc(attempt.started_at) or datetime.now(timezone.utc)
     expires_at = (
-        attempt.started_at + timedelta(minutes=exam.duration_minutes)
+        started_utc + timedelta(minutes=exam.duration_minutes)
         if exam.duration_minutes
         else None
     )
@@ -237,7 +249,7 @@ def unlock_exam_by_link(
         title=exam.title,
         teacher_name=teacher.full_name if teacher else "معلم",
         duration_minutes=exam.duration_minutes,
-        started_at=attempt.started_at,
+        started_at=started_utc,
         expires_at=expires_at,
         already_submitted=attempt.status == "submitted",
         questions=sanitized_questions,
@@ -317,15 +329,16 @@ def submit_student_exam(
     updated_attempt = exam_attempt_repository.mark_submitted(exam_id, current_student.id)
 
     graded_results: list[GradeResult] = []
-    try:
-        graded_results = grading_service.grade_student(exam_id, current_student.id)
-    except Exception:
-        graded_results = []
+    if exam.auto_grade_and_publish:
+        try:
+            graded_results = grading_service.grade_student(exam_id, current_student.id)
+        except Exception:
+            graded_results = []
 
-    is_graded = len(graded_results) > 0
+    is_visible = _can_student_view_results(exam, graded_results)
     summary = (
         ScoreAggregator.aggregate(current_student.id, exam_id, graded_results)
-        if is_graded
+        if is_visible
         else None
     )
 
@@ -338,14 +351,15 @@ def submit_student_exam(
         exam_id=exam.id,
         exam_title=exam.title,
         teacher_name=teacher.full_name if teacher else "معلم",
-        started_at=updated_attempt.started_at,
-        submitted_at=updated_attempt.submitted_at,
+        started_at=_to_utc(updated_attempt.started_at) or updated_attempt.started_at,
+        submitted_at=_to_utc(updated_attempt.submitted_at),
         attempt_status=updated_attempt.status,
-        is_graded=is_graded,
+        is_graded=is_visible,
         total_score=summary.total_score if summary else None,
         max_total_score=summary.max_total_score if summary else None,
         percentage=summary.percentage if summary else None,
         needs_review_count=summary.needs_review_question_count if summary else 0,
+        results_published=is_visible,
     )
 
 
@@ -384,25 +398,27 @@ def get_student_history(
             if exam.owner_teacher_id
             else None
         )
-        is_graded = len(exam_results) > 0
+        is_visible = _can_student_view_results(exam, exam_results)
         summary = (
             ScoreAggregator.aggregate(current_student.id, eid, exam_results)
-            if is_graded
+            if is_visible
             else None
         )
+        raw_started = attempt.started_at if attempt else exam.created_at
         history.append(
             StudentHistoryItem(
                 exam_id=eid,
                 exam_title=exam.title,
                 teacher_name=teacher.full_name if teacher else "معلم",
-                started_at=attempt.started_at if attempt else exam.created_at,
-                submitted_at=attempt.submitted_at if attempt else None,
+                started_at=_to_utc(raw_started) or raw_started,
+                submitted_at=_to_utc(attempt.submitted_at) if attempt else None,
                 attempt_status=attempt.status if attempt else "submitted",
-                is_graded=is_graded,
+                is_graded=is_visible,
                 total_score=summary.total_score if summary else None,
                 max_total_score=summary.max_total_score if summary else None,
                 percentage=summary.percentage if summary else None,
                 needs_review_count=summary.needs_review_question_count if summary else 0,
+                results_published=is_visible,
             )
         )
 
@@ -426,9 +442,9 @@ def get_student_exam_result_detail(
     results = grade_result_repository.get_by_student_and_exam(
         current_student.id, exam_id
     )
-    if not results:
+    if not results or not _can_student_view_results(exam, results):
         raise HTTPException(
-            status_code=404, detail="نتیجه تصحیح برای این آزمون هنوز منتشر نشده است."
+            status_code=404, detail="نتیجه تصحیح این آزمون هنوز توسط معلم منتشر نشده است."
         )
 
     answers_by_q = {

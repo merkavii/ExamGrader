@@ -54,6 +54,9 @@ export const examsApi = {
   update: (examId: string, payload: ExamUpdateRequest) =>
     apiRequest<Exam>(`/exams/${examId}`, { method: "PATCH", body: payload }),
 
+  publishResults: (examId: string, publish: boolean) =>
+    apiRequest<Exam>(`/exams/${examId}/publish`, { method: "POST", body: { publish } }),
+
   delete: (examId: string) =>
     apiRequest<void>(`/exams/${examId}`, { method: "DELETE" }),
 

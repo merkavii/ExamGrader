@@ -98,6 +98,8 @@ export interface Exam {
   ends_at?: string | null;
   share_token: string;
   has_password: boolean;
+  auto_grade_and_publish?: boolean;
+  results_published?: boolean;
   is_deleted: boolean;
 }
 
@@ -461,6 +463,7 @@ export interface StudentHistoryItem {
   max_total_score?: number | null;
   percentage?: number | null;
   needs_review_count: number;
+  results_published?: boolean;
 }
 
 export interface StudentQuestionResultItem {

@@ -341,10 +341,11 @@ def test_rbac_class_assignment_protected_exam_crud_and_permanent_history(client:
     u_body = unlocked.json()
     assert u_body["duration_minutes"] == 30
     assert u_body["expires_at"] is not None
+    assert u_body["expires_at"].endswith("Z") or u_body["expires_at"].endswith("+00:00")
     assert len(u_body["questions"]) == 1
     assert "correct_answer" not in u_body["questions"][0]
 
-    # Submit student exam -> auto-grades immediately and shows up for teacher
+    # Submit student exam -> by default stays unpublished until teacher grades & publishes
     sub_res = client.post(
         f"/student/exams/{exam['id']}/submit",
         headers=s_conn_hdr,
@@ -356,13 +357,19 @@ def test_rbac_class_assignment_protected_exam_crud_and_permanent_history(client:
     )
     assert sub_res.status_code == 200
     assert sub_res.json()["attempt_status"] == "submitted"
-    assert sub_res.json()["is_graded"] is True
-    assert sub_res.json()["total_score"] == 10
+    assert sub_res.json()["is_graded"] is False
 
-    # Teacher sees graded sheet on dashboard and exam results without extra manual click
+    # Student cannot view unpublished result detail yet
+    assert client.get(f"/student/history/{exam['id']}/result", headers=s_conn_hdr).status_code == 404
+
+    # Teacher grades the exam -> visible to teacher, still hidden from student until published
+    grade_res = client.post(f"/exams/{exam['id']}/grade", headers=t_hdr)
+    assert grade_res.status_code == 200
+
     dash = client.get("/dashboard/summary", headers=t_hdr).json()
     assert dash["graded_sheet_count"] == 1
     assert len(client.get(f"/exams/{exam['id']}/results", headers=t_hdr).json()) == 1
+    assert client.get("/student/history", headers=s_conn_hdr).json()[0]["is_graded"] is False
 
     # Teacher CANNOT modify student's online-submitted answer
     tamper_res = client.post(
@@ -403,9 +410,10 @@ def test_rbac_class_assignment_protected_exam_crud_and_permanent_history(client:
     )
     assert dup_sub.status_code == 400
 
-    # Teacher grades the exam
-    grade_res = client.post(f"/exams/{exam['id']}/grade", headers=t_hdr)
-    assert grade_res.status_code == 200
+    # Teacher publishes results -> now student sees graded result in history & detail
+    pub_res = client.post(f"/exams/{exam['id']}/publish", json={"publish": True}, headers=t_hdr)
+    assert pub_res.status_code == 200
+    assert pub_res.json()["results_published"] is True
 
     # Student sees graded result in history & detail
     history = client.get("/student/history", headers=s_conn_hdr)

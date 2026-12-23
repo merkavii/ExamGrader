@@ -20,6 +20,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useSubmitStudentExam, useUnlockStudentExam } from "@/hooks/useStudentPortal";
 import type { AnswerContent, UnlockedExam } from "@/types/domain";
 
+function parseUtcDateMs(raw: string): number {
+  const trimmed = raw.trim();
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const normalized = hasOffset ? trimmed : `${trimmed}Z`;
+  return new Date(normalized).getTime();
+}
+
 function formatRemainingSeconds(sec: number): string {
   const clamped = Math.max(0, sec);
   const hrs = Math.floor(clamped / 3600);
@@ -77,7 +84,7 @@ export function StudentTakeExamPage() {
       setRemainingSeconds(null);
       return;
     }
-    const targetMs = new Date(unlocked.expires_at).getTime();
+    const targetMs = parseUtcDateMs(unlocked.expires_at);
     const updateTimer = () => {
       const diff = Math.floor((targetMs - Date.now()) / 1000);
       setRemainingSeconds(diff);
@@ -205,22 +212,73 @@ export function StudentTakeExamPage() {
 
   if (!unlocked) return null;
 
+  const totalDurationSeconds = unlocked.duration_minutes ? unlocked.duration_minutes * 60 : null;
+  const remainingPct =
+    remainingSeconds !== null && totalDurationSeconds && totalDurationSeconds > 0
+      ? Math.max(0, Math.min(100, (remainingSeconds / totalDurationSeconds) * 100))
+      : null;
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {/* نوار تایمر ثابت در بالای صفحه هنگام اسکرول */}
+      {remainingSeconds !== null && !unlocked.already_submitted && (
+        <div
+          className={`sticky top-2 z-30 overflow-hidden rounded-xl border bg-card/95 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/85 ${
+            remainingSeconds <= 60
+              ? "border-destructive/70"
+              : remainingSeconds <= 300
+                ? "border-warning/70"
+                : "border-primary/40"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+            <div className="flex items-center gap-2 text-xs sm:text-sm">
+              <Clock
+                className={`h-4 w-4 ${
+                  remainingSeconds <= 60
+                    ? "animate-pulse text-destructive"
+                    : remainingSeconds <= 300
+                      ? "text-warning"
+                      : "text-primary"
+                }`}
+              />
+              <span className="font-medium text-muted-foreground">زمان باقی‌مانده آزمون:</span>
+            </div>
+            <span
+              dir="ltr"
+              className={`font-mono text-lg font-extrabold tracking-wider tabular-nums ${
+                remainingSeconds <= 60
+                  ? "text-destructive"
+                  : remainingSeconds <= 300
+                    ? "text-warning"
+                    : "text-foreground"
+              }`}
+            >
+              {formatRemainingSeconds(remainingSeconds)}
+            </span>
+          </div>
+          {remainingPct !== null && (
+            <div className="h-1 w-full bg-secondary">
+              <div
+                className={`h-full transition-all duration-1000 ${
+                  remainingSeconds <= 60
+                    ? "bg-destructive"
+                    : remainingSeconds <= 300
+                      ? "bg-warning"
+                      : "bg-primary"
+                }`}
+                style={{ width: `${remainingPct}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       <PageHeader
         title={unlocked.title}
         description={`معلم: ${unlocked.teacher_name} • ${unlocked.questions.length} سؤال`}
         actions={
           <div className="flex items-center gap-2">
-            {remainingSeconds !== null && (
-              <Badge
-                variant={remainingSeconds <= 60 ? "destructive" : "default"}
-                className="gap-1.5 px-3 py-1.5 text-sm"
-              >
-                <Clock className="h-4 w-4" />
-                <span dir="ltr">{formatRemainingSeconds(remainingSeconds)}</span>
-              </Badge>
-            )}
             {unlocked.already_submitted && (
               <Badge variant="success" className="gap-1 px-3 py-1.5">
                 <CheckCircle2 className="h-4 w-4" />

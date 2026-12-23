@@ -49,6 +49,7 @@ class ExamCreateRequest(BaseModel):
     ends_at: datetime | None = None
     target_class_id: str | None = None
     access_password: str | None = None
+    auto_grade_and_publish: bool = False
 
 
 class ExamUpdateRequest(BaseModel):
@@ -63,6 +64,12 @@ class ExamUpdateRequest(BaseModel):
     clear_target_class: bool = False
     access_password: str | None = None
     clear_password: bool = False
+    auto_grade_and_publish: bool | None = None
+    results_published: bool | None = None
+
+
+class ExamPublishRequest(BaseModel):
+    publish: bool = True
 
 
 class QuestionCreateRequest(BaseModel):
@@ -270,6 +277,7 @@ class StudentHistoryItem(BaseModel):
     max_total_score: float | None = None
     percentage: float | None = None
     needs_review_count: int = 0
+    results_published: bool = False
 
 
 class StudentQuestionResultItem(BaseModel):

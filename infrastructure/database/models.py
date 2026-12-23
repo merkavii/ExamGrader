@@ -56,6 +56,8 @@ class ExamORM(Base):
     ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     share_token: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
     access_password_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    auto_grade_and_publish: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    results_published: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 

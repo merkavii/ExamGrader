@@ -49,6 +49,17 @@ export function useUpdateExam(examId: string) {
   });
 }
 
+export function usePublishExamResults(examId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (publish: boolean) => examsApi.publishResults(examId, publish),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["exams"] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId] });
+    },
+  });
+}
+
 export function useAddQuestion(examId: string) {
   const queryClient = useQueryClient();
   return useMutation({

@@ -153,6 +153,8 @@ class Exam(BaseModel):
     ends_at: datetime | None = None
     share_token: str = Field(default_factory=lambda: secrets.token_urlsafe(8))
     has_password: bool = False
+    auto_grade_and_publish: bool = False
+    results_published: bool = False
     is_deleted: bool = False
 
     # ? زمان ساخت آزمون - برای مرتب‌سازی زمانی در تحلیل روند پیشرفت دانش‌آموز
