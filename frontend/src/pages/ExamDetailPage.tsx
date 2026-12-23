@@ -7,6 +7,7 @@ import type { ChangeEvent, FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
+  ChevronDown,
   Clock,
   Copy,
   Download,
@@ -16,9 +17,11 @@ import {
   FileText,
   ImageIcon,
   Lock,
+  MoreVertical,
   Pencil,
   Plus,
   Printer,
+  RefreshCw,
   Settings,
   Trash2,
   UserPlus,
@@ -57,11 +60,10 @@ import {
   useUpdateQuestionImage,
 } from "@/hooks/useExams";
 import { useStudents } from "@/hooks/useStudents";
-import { useImportAnswersCsv, useSheetStatuses } from "@/hooks/useSheets";
+import { useImportAnswersCsv } from "@/hooks/useSheets";
 import {
   useExamHistory,
   useExamProcessingStatus,
-  useExamResults,
   useGradeAllSheets,
   useGradeSingleSheet,
 } from "@/hooks/useGrading";
@@ -72,9 +74,9 @@ export function ExamDetailPage() {
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("questions");
+  const [menuOpen, setMenuOpen] = useState(false);
   const { data: exam, isLoading, isError, error } = useExam(examId);
   const { data: statusData } = useExamProcessingStatus(examId);
-  const { data: resultsData } = useExamResults(examId);
   const { data: classes } = useClasses();
   const deleteExam = useDeleteExam();
 
@@ -120,7 +122,7 @@ export function ExamDetailPage() {
       <div className="no-print">
         <PageHeader
           title={exam.title}
-          description={`${exam.questions.length} سؤال`}
+          description={`${formatFaNumber(exam.questions.length)} سؤال`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" onClick={copyShareLink}>
@@ -128,15 +130,40 @@ export function ExamDetailPage() {
                 کپی لینک یکتا
               </Button>
               <ExamSettingsDialog exam={exam} />
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={handleDeleteExam}
-                disabled={deleteExam.isPending}
-              >
-                <Trash2 className="h-4 w-4" />
-                حذف آزمون
-              </Button>
+
+              <div className="relative">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9 text-muted-foreground hover:text-foreground"
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                  aria-label="گزینه‌های بیشتر"
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+                {menuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setMenuOpen(false)}
+                    />
+                    <div className="absolute left-0 top-10 z-50 w-44 rounded-lg border bg-popover p-1 shadow-lg">
+                      <button
+                        type="button"
+                        disabled={deleteExam.isPending}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          handleDeleteExam();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        حذف آزمون
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           }
         />
@@ -145,7 +172,7 @@ export function ExamDetailPage() {
           {exam.duration_minutes && (
             <Badge variant="outline" className="gap-1">
               <Clock className="h-3.5 w-3.5" />
-              زمان: {exam.duration_minutes} دقیقه
+              زمان: {formatFaNumber(exam.duration_minutes)} دقیقه
             </Badge>
           )}
           {exam.has_password ? (
@@ -165,28 +192,6 @@ export function ExamDetailPage() {
             <Badge variant="secondary">آزاد برای همه دانش‌آموزان متصل‌شده</Badge>
           )}
         </div>
-
-        {statusData && statusData.submitted_sheets_count > 0 && activeTab !== "results" && (
-          <Card className="mb-4 border-primary/30 bg-primary/5">
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <div className="space-y-0.5">
-                <p className="text-sm font-semibold">
-                  {formatFaNumber(statusData.submitted_sheets_count)} برگه از دانش‌آموزان برای این آزمون ثبت شده است
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {formatFaNumber(statusData.graded_sheets_count)} برگه تصحیح‌شده
-                  {statusData.needs_review_count > 0
-                    ? ` · ${formatFaNumber(statusData.needs_review_count)} پاسخ نیازمند بازبینی`
-                    : ""}
-                </p>
-              </div>
-              <Button size="sm" onClick={() => setActiveTab("results")} className="gap-1.5">
-                <Eye className="h-4 w-4" />
-                مشاهده پاسخ‌ها و نمرات
-              </Button>
-            </CardContent>
-          </Card>
-        )}
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -195,11 +200,8 @@ export function ExamDetailPage() {
             سؤال‌ها ({formatFaNumber(exam.questions.length)})
           </TabsTrigger>
           <TabsTrigger value="printable">برگه چاپی (A4)</TabsTrigger>
-          <TabsTrigger value="sheets">
-            برگه‌ها ({formatFaNumber(statusData?.submitted_sheets_count ?? 0)})
-          </TabsTrigger>
-          <TabsTrigger value="results">
-            نتایج و پاسخ‌ها ({formatFaNumber(resultsData?.length ?? 0)})
+          <TabsTrigger value="sheets-results">
+            برگه‌ها و نتایج ({formatFaNumber(statusData?.submitted_sheets_count ?? 0)})
           </TabsTrigger>
           <TabsTrigger value="analytics">تحلیل آزمون</TabsTrigger>
           <TabsTrigger value="history">تاریخچه تصحیح</TabsTrigger>
@@ -211,11 +213,8 @@ export function ExamDetailPage() {
         <TabsContent value="printable">
           <PrintableTab examId={examId} hasQuestions={exam.questions.length > 0} />
         </TabsContent>
-        <TabsContent value="sheets">
-          <SheetsTab examId={examId} />
-        </TabsContent>
-        <TabsContent value="results">
-          <ResultsTab examId={examId} />
+        <TabsContent value="sheets-results">
+          <SheetsAndResultsTab examId={examId} />
         </TabsContent>
         <TabsContent value="analytics">
           <AnalyticsTab examId={examId} />
@@ -482,16 +481,18 @@ function QuestionImageDialog({ examId, question }: { examId: string; question: Q
   );
 }
 
-// * ---------------------------------- تب برگه‌ها ----------------------------------
+// * -------------------------- تب یکپارچه برگه‌ها و نتایج --------------------------
 
-function SheetsTab({ examId }: { examId: string }) {
+function SheetsAndResultsTab({ examId }: { examId: string }) {
   const navigate = useNavigate();
   const csvInputRef = useRef<HTMLInputElement>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
+  const [csvMenuOpen, setCsvMenuOpen] = useState(false);
 
   const { data: statusData, isLoading, isError, error } = useExamProcessingStatus(examId);
   const { data: students } = useStudents();
   const importCsv = useImportAnswersCsv(examId);
+  const gradeAll = useGradeAllSheets(examId);
 
   const handleCsvChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -501,36 +502,48 @@ function SheetsTab({ examId }: { examId: string }) {
       onSuccess: (summary) => {
         if (summary.skipped_count > 0) {
           toast.warning(
-            `${summary.imported_count} پاسخ ثبت شد؛ ${summary.skipped_count} مورد خطا داشت`
+            `${formatFaNumber(summary.imported_count)} پاسخ ثبت شد؛ ${formatFaNumber(
+              summary.skipped_count
+            )} مورد خطا داشت`
           );
         } else {
-          toast.success(`${summary.imported_count} پاسخ از فایل CSV با موفقیت وارد شد`);
+          toast.success(
+            `${formatFaNumber(summary.imported_count)} پاسخ از فایل CSV با موفقیت وارد شد`
+          );
         }
       },
       onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در وارد کردن CSV"),
     });
   };
 
+  const handleGradeAll = () => {
+    gradeAll.mutate(undefined, {
+      onSuccess: (data) =>
+        toast.success(`تصحیح ${formatFaNumber(Object.keys(data).length)} برگه با موفقیت انجام شد`),
+      onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در تصحیح دسته‌ای"),
+    });
+  };
+
   if (isLoading) return <LoadingState />;
   if (isError) return <ErrorState error={error} />;
 
+  const gradedSheets = (statusData?.sheets ?? []).filter(
+    (s) => s.percentage !== null && s.percentage !== undefined
+  );
+  const avgPercentage =
+    gradedSheets.length > 0
+      ? gradedSheets.reduce((acc, s) => acc + (s.percentage ?? 0), 0) / gradedSheets.length
+      : null;
+
   return (
     <div className="space-y-4">
-      {statusData && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatBox label="برگه‌های ثبت‌شده" value={statusData.submitted_sheets_count} />
-          <StatBox label="برگه‌های تصحیح‌شده" value={statusData.graded_sheets_count} />
-          <StatBox label="پاسخ نیازمند بازبینی" value={statusData.needs_review_count} />
-          <StatBox label="اصلاح‌شده توسط معلم" value={statusData.overridden_count} />
-        </div>
-      )}
-
+      {/* نوار ابزار واحد */}
       <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
               <SelectTrigger className="w-56">
-                <SelectValue placeholder="انتخاب دانش‌آموز برای ثبت برگه..." />
+                <SelectValue placeholder="انتخاب دانش‌آموز..." />
               </SelectTrigger>
               <SelectContent>
                 {students?.map((s) => (
@@ -541,7 +554,6 @@ function SheetsTab({ examId }: { examId: string }) {
               </SelectContent>
             </Select>
             <Button
-              variant="outline"
               disabled={!selectedStudentId}
               onClick={() => navigate(`/exams/${examId}/students/${selectedStudentId}/answer`)}
             >
@@ -550,7 +562,16 @@ function SheetsTab({ examId }: { examId: string }) {
             </Button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={handleGradeAll}
+              disabled={gradeAll.isPending || !statusData || statusData.sheets.length === 0}
+            >
+              <RefreshCw className={`h-4 w-4 ${gradeAll.isPending ? "animate-spin" : ""}`} />
+              {gradeAll.isPending ? "در حال تصحیح..." : "تصحیح همه برگه‌ها"}
+            </Button>
+
             <input
               ref={csvInputRef}
               type="file"
@@ -558,38 +579,93 @@ function SheetsTab({ examId }: { examId: string }) {
               className="hidden"
               onChange={handleCsvChange}
             />
-            <Button
-              variant="secondary"
-              disabled={importCsv.isPending}
-              onClick={() => csvInputRef.current?.click()}
-            >
-              <FileSpreadsheet className="h-4 w-4" />
-              {importCsv.isPending ? "در حال ورود CSV..." : "ایمپورت دسته‌ای CSV"}
-            </Button>
+            <div className="relative">
+              <Button
+                variant="secondary"
+                disabled={importCsv.isPending}
+                onClick={() => setCsvMenuOpen((prev) => !prev)}
+                className="gap-1.5"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                {importCsv.isPending ? "در حال ورود..." : "CSV"}
+                <ChevronDown className="h-3.5 w-3.5" />
+              </Button>
+              {csvMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setCsvMenuOpen(false)}
+                  />
+                  <div className="absolute left-0 top-11 z-50 w-52 rounded-lg border bg-popover p-1 shadow-lg">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCsvMenuOpen(false);
+                        csvInputRef.current?.click();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-foreground transition-colors hover:bg-accent"
+                    >
+                      <FileSpreadsheet className="h-4 w-4 text-primary" />
+                      ایمپورت پاسخ‌ها (CSV)
+                    </button>
+                    {gradedSheets.length > 0 && (
+                      <a
+                        href={gradingApi.getReportCsvUrl(examId)}
+                        download
+                        onClick={() => setCsvMenuOpen(false)}
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-foreground transition-colors hover:bg-accent"
+                      >
+                        <Download className="h-4 w-4 text-primary" />
+                        اکسپورت گزارش نمرات (CSV)
+                      </a>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>
 
-      {(!statusData || statusData.sheets.length === 0) ? (
+      {/* نوار آمار خلاصه */}
+      {statusData && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatBox label="ثبت‌شده" value={formatFaNumber(statusData.submitted_sheets_count)} />
+          <StatBox label="تصحیح‌شده" value={formatFaNumber(statusData.graded_sheets_count)} />
+          <StatBox
+            label="نیازمند بازبینی"
+            value={formatFaNumber(statusData.needs_review_count)}
+            highlight={statusData.needs_review_count > 0}
+          />
+          <StatBox
+            label="میانگین درصد"
+            value={avgPercentage !== null ? `${formatFaNumber(avgPercentage, 1)}٪` : "—"}
+          />
+        </div>
+      )}
+
+      {/* جدول جامع */}
+      {!statusData || statusData.sheets.length === 0 ? (
         <EmptyState
           title="هنوز هیچ دانش‌آموزی برای این آزمون پاسخ ثبت نکرده"
-          description="از کادر بالا یک دانش‌آموز انتخاب کنید یا فایل CSV پاسخ‌ها را آپلود نمایید."
+          description="از نوار ابزار بالا یک دانش‌آموز انتخاب کنید یا از منوی CSV فایل پاسخ‌ها را وارد نمایید."
         />
       ) : (
-        <div className="rounded-lg border">
+        <div className="rounded-lg border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>دانش‌آموز</TableHead>
-                <TableHead>پاسخ‌ها</TableHead>
-                <TableHead>وضعیت پردازش</TableHead>
-                <TableHead>نمره</TableHead>
-                <TableHead />
+                <TableHead className="text-right">دانش‌آموز</TableHead>
+                <TableHead className="text-right">تعداد پاسخ‌ها</TableHead>
+                <TableHead className="text-right">وضعیت پردازش</TableHead>
+                <TableHead className="text-right">نمره</TableHead>
+                <TableHead className="text-right">درصد</TableHead>
+                <TableHead className="text-right">عملیات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {statusData.sheets.map((sheet) => (
-                <SheetRow key={sheet.student_id} examId={examId} sheet={sheet} />
+                <SheetResultRow key={sheet.student_id} examId={examId} sheet={sheet} />
               ))}
             </TableBody>
           </Table>
@@ -599,9 +675,13 @@ function SheetsTab({ examId }: { examId: string }) {
   );
 }
 
-function SheetRow({ examId, sheet }: { examId: string; sheet: SheetProcessingItem }) {
+function SheetResultRow({ examId, sheet }: { examId: string; sheet: SheetProcessingItem }) {
   const gradeSheet = useGradeSingleSheet(examId, sheet.student_id);
   const isComplete = sheet.answered_questions === sheet.total_questions;
+  const hasScore = sheet.total_score !== null && sheet.total_score !== undefined;
+  const pct = Math.min(100, Math.max(0, sheet.percentage ?? 0));
+  const barColor =
+    pct >= 70 ? "bg-emerald-500" : pct >= 50 ? "bg-amber-500" : "bg-red-500";
 
   const handleGrade = () => {
     gradeSheet.mutate(undefined, {
@@ -612,192 +692,85 @@ function SheetRow({ examId, sheet }: { examId: string; sheet: SheetProcessingIte
 
   return (
     <TableRow>
-      <TableCell className="font-medium">
-        {sheet.student_full_name}
+      <TableCell className="text-right font-medium">
+        <div>{sheet.student_full_name}</div>
         {sheet.student_code && (
-          <span className="mr-1 text-xs text-muted-foreground">({sheet.student_code})</span>
+          <div className="text-xs text-muted-foreground" dir="ltr">
+            {sheet.student_code}
+          </div>
         )}
       </TableCell>
-      <TableCell>
+      <TableCell className="text-right">
         <Badge variant={isComplete ? "success" : "warning"}>
           {formatFaNumber(sheet.answered_questions)} از {formatFaNumber(sheet.total_questions)}
         </Badge>
       </TableCell>
-      <TableCell>
+      <TableCell className="text-right">
         <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="outline" className="gap-1 text-xs">
+            {sheet.is_online_submission ? (
+              <>
+                <Lock className="h-3 w-3" />
+                آنلاین
+              </>
+            ) : (
+              "آپلودی / دستی"
+            )}
+          </Badge>
           <GradingStatusBadge status={sheet.overall_status} />
-          {sheet.is_online_submission && (
-            <Badge variant="outline" className="gap-1 text-xs">
-              <Lock className="h-3 w-3" />
-              آنلاین
-            </Badge>
-          )}
         </div>
       </TableCell>
-      <TableCell>
-        {sheet.total_score !== null && sheet.total_score !== undefined ? (
-          <span className="font-semibold">
-            {formatFaNumber(sheet.total_score)} از {formatFaNumber(sheet.max_total_score)}
-          </span>
+      <TableCell className="text-right">
+        {hasScore ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <span>{formatFaNumber(sheet.total_score)}</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                از {formatFaNumber(sheet.max_total_score)}
+              </span>
+            </div>
+            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-secondary">
+              <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+            </div>
+          </div>
         ) : (
-          "—"
+          <span className="text-muted-foreground">—</span>
         )}
       </TableCell>
-      <TableCell>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="default" asChild className="gap-1">
+      <TableCell className="text-right">
+        {hasScore ? (
+          <Badge variant={pct >= 70 ? "success" : pct >= 50 ? "warning" : "destructive"}>
+            {formatFaNumber(sheet.percentage)}٪
+          </Badge>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </TableCell>
+      <TableCell className="text-right">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button size="sm" asChild className="gap-1">
             <Link to={`/exams/${examId}/students/${sheet.student_id}/result`}>
               <Eye className="h-3.5 w-3.5" />
-              مشاهده پاسخ‌ها و کارنامه
+              مشاهده پاسخ‌ها
             </Link>
           </Button>
           {!sheet.is_online_submission && (
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="ghost" size="sm" asChild className="text-muted-foreground">
               <Link to={`/exams/${examId}/students/${sheet.student_id}/answer`}>
-                ثبت/ویرایش پاسخ
+                ثبت/ویرایش
               </Link>
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={handleGrade} disabled={gradeSheet.isPending}>
-            {gradeSheet.isPending ? "در حال تصحیح..." : "تصحیح مجدد"}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleGrade}
+            disabled={gradeSheet.isPending}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${gradeSheet.isPending ? "animate-spin" : ""}`} />
+            {gradeSheet.isPending ? "در حال تصحیح..." : hasScore ? "تصحیح مجدد" : "تصحیح"}
           </Button>
         </div>
-      </TableCell>
-    </TableRow>
-  );
-}
-
-// * ---------------------------------- تب نتایج ----------------------------------
-
-function ResultsTab({ examId }: { examId: string }) {
-  const { data: results, isLoading, isError, error } = useExamResults(examId);
-  const gradeAll = useGradeAllSheets(examId);
-
-  const handleGradeAll = () => {
-    gradeAll.mutate(undefined, {
-      onSuccess: (data) => toast.success(`تصحیح ${Object.keys(data).length} برگه با موفقیت انجام شد`),
-      onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در تصحیح دسته‌ای"),
-    });
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap justify-end gap-2">
-        {results && results.length > 0 && (
-          <Button variant="outline" asChild>
-            <a href={gradingApi.getReportCsvUrl(examId)} download>
-              <Download className="h-4 w-4" />
-              خروجی گزارش CSV
-            </a>
-          </Button>
-        )}
-        <Button onClick={handleGradeAll} disabled={gradeAll.isPending}>
-          {gradeAll.isPending ? "در حال تصحیح همه برگه‌ها..." : "تصحیح همه برگه‌ها"}
-        </Button>
-      </div>
-
-      {isLoading && <LoadingState />}
-      {isError && <ErrorState error={error} />}
-
-      {results && results.length === 0 && (
-        <EmptyState
-          title="هنوز نتیجه‌ای ثبت نشده"
-          description="روی «تصحیح همه برگه‌ها» بزنید یا از تب برگه‌ها یک‌به‌یک تصحیح کنید."
-        />
-      )}
-
-      {results && results.length > 0 && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <StatBox label="تعداد شرکت‌کنندگان" value={formatFaNumber(results.length)} />
-            <StatBox
-              label="میانگین درصد نمرات"
-              value={`${formatFaNumber(
-                results.reduce((acc, r) => acc + r.percentage, 0) / results.length,
-                1
-              )}٪`}
-            />
-            <StatBox
-              label="بالاترین نمره"
-              value={formatFaNumber(Math.max(...results.map((r) => r.total_score)))}
-            />
-          </div>
-
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>دانش‌آموز</TableHead>
-                  <TableHead>نمره</TableHead>
-                  <TableHead>درصد</TableHead>
-                  <TableHead>وضعیت بازبینی</TableHead>
-                  <TableHead className="text-left">پاسخ‌ها و جزئیات</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {results.map((summary) => (
-                  <ResultRow key={summary.student_id} examId={examId} summary={summary} />
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ResultRow({
-  examId,
-  summary,
-}: {
-  examId: string;
-  summary: import("@/types/domain").ExamScoreSummary;
-}) {
-  const { data: sheets } = useSheetStatuses(examId);
-  const studentName =
-    sheets?.find((s) => s.student_id === summary.student_id)?.student_full_name ?? summary.student_id;
-  const pct = Math.min(100, Math.max(0, summary.percentage));
-  const barColor =
-    pct >= 70 ? "bg-emerald-500" : pct >= 50 ? "bg-sky-500" : "bg-amber-500";
-
-  return (
-    <TableRow>
-      <TableCell className="font-semibold">{studentName}</TableCell>
-      <TableCell>
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 font-semibold">
-            <span>{formatFaNumber(summary.total_score)}</span>
-            <span className="text-xs font-normal text-muted-foreground">
-              از {formatFaNumber(summary.max_total_score)}
-            </span>
-          </div>
-          <div className="h-2 w-28 overflow-hidden rounded-full bg-muted">
-            <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
-          </div>
-        </div>
-      </TableCell>
-      <TableCell>
-        <Badge variant={pct >= 70 ? "success" : pct >= 50 ? "secondary" : "warning"}>
-          {formatFaNumber(summary.percentage)}٪
-        </Badge>
-      </TableCell>
-      <TableCell>
-        {summary.needs_review_question_count > 0 ? (
-          <Badge variant="warning">
-            {formatFaNumber(summary.needs_review_question_count)} مورد نیازمند بازبینی
-          </Badge>
-        ) : (
-          <Badge variant="outline">تصحیح‌شده</Badge>
-        )}
-      </TableCell>
-      <TableCell className="text-left">
-        <Button size="sm" asChild className="gap-1.5">
-          <Link to={`/exams/${examId}/students/${summary.student_id}/result`}>
-            <Eye className="h-3.5 w-3.5" />
-            مشاهده پاسخ‌ها و جزئیات
-          </Link>
-        </Button>
       </TableCell>
     </TableRow>
   );
@@ -821,10 +794,10 @@ function AnalyticsTab({ examId }: { examId: string }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <StatBox label="شرکت‌کننده" value={analytics.participant_count} />
-        <StatBox label="میانگین درصد" value={`${analytics.average_percentage}٪`} />
-        <StatBox label="بیشترین نمره" value={analytics.highest_score} />
-        <StatBox label="کمترین نمره" value={analytics.lowest_score} />
+        <StatBox label="شرکت‌کننده" value={formatFaNumber(analytics.participant_count)} />
+        <StatBox label="میانگین درصد" value={`${formatFaNumber(analytics.average_percentage, 1)}٪`} />
+        <StatBox label="بیشترین نمره" value={formatFaNumber(analytics.highest_score)} />
+        <StatBox label="کمترین نمره" value={formatFaNumber(analytics.lowest_score)} />
       </div>
 
       <Card>
@@ -888,35 +861,43 @@ function HistoryTab({ examId, questions }: { examId: string; questions: Question
   const studentMap = new Map(students?.map((s) => [s.id, s.full_name]));
 
   return (
-    <div className="rounded-lg border">
+    <div className="rounded-lg border bg-card">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>دانش‌آموز</TableHead>
-            <TableHead>سؤال</TableHead>
-            <TableHead>تغییر نمره</TableHead>
-            <TableHead>منبع</TableHead>
-            <TableHead>دلیل</TableHead>
+            <TableHead className="text-right">دانش‌آموز</TableHead>
+            <TableHead className="text-right">سؤال</TableHead>
+            <TableHead className="text-right">تغییر نمره</TableHead>
+            <TableHead className="text-right">منبع</TableHead>
+            <TableHead className="text-right">دلیل</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {history.map((entry) => (
             <TableRow key={entry.id}>
-              <TableCell className="font-medium">
+              <TableCell className="text-right font-medium">
                 {studentMap.get(entry.student_id) ?? entry.student_id}
               </TableCell>
-              <TableCell className="max-w-xs truncate">
+              <TableCell
+                dir="rtl"
+                className="rtl-ellipsis max-w-xs text-right"
+                style={{ unicodeBidi: "plaintext" }}
+              >
                 {questionMap.get(entry.question_id) ?? entry.question_id}
               </TableCell>
-              <TableCell>
+              <TableCell className="text-right font-medium">
                 {entry.previous_score !== null && entry.previous_score !== undefined
-                  ? `${entry.previous_score} ← ${entry.new_score}`
-                  : String(entry.new_score)}
+                  ? `${formatFaNumber(entry.previous_score)} ← ${formatFaNumber(entry.new_score)}`
+                  : formatFaNumber(entry.new_score)}
               </TableCell>
-              <TableCell>
+              <TableCell className="text-right">
                 <GradingMethodBadge method={entry.grading_method} />
               </TableCell>
-              <TableCell className="max-w-sm truncate text-xs text-muted-foreground">
+              <TableCell
+                dir="rtl"
+                className="rtl-ellipsis max-w-sm text-right text-xs text-muted-foreground"
+                style={{ unicodeBidi: "plaintext" }}
+              >
                 {entry.reasoning}
               </TableCell>
             </TableRow>
@@ -927,12 +908,20 @@ function HistoryTab({ examId, questions }: { examId: string; questions: Question
   );
 }
 
-function StatBox({ label, value }: { label: string; value: string | number }) {
+function StatBox({
+  label,
+  value,
+  highlight = false,
+}: {
+  label: string;
+  value: string | number;
+  highlight?: boolean;
+}) {
   return (
-    <Card>
+    <Card className={highlight ? "border-warning/60" : undefined}>
       <CardContent className="p-4">
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="mt-1 text-2xl font-bold">{value}</p>
+        <p className={`mt-1 text-2xl font-bold ${highlight ? "text-warning" : ""}`}>{value}</p>
       </CardContent>
     </Card>
   );
