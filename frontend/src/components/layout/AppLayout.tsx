@@ -7,6 +7,7 @@
 
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIncomingConnectionCount } from "@/hooks/useConnections";
 import { cn } from "@/lib/utils";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
@@ -32,6 +33,7 @@ const STUDENT_MOBILE_LINKS = [
 
 export function AppLayout() {
   const { user } = useAuth();
+  const incomingCount = useIncomingConnectionCount(user?.id);
   const mobileLinks = user?.role === "student" ? STUDENT_MOBILE_LINKS : TEACHER_MOBILE_LINKS;
 
   return (
@@ -47,7 +49,7 @@ export function AppLayout() {
               end={item.end}
               className={({ isActive }) =>
                 cn(
-                  "shrink-0 rounded-md px-3 py-1.5 text-xs font-medium",
+                  "relative shrink-0 rounded-md px-3 py-1.5 text-xs font-medium",
                   isActive
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-accent"
@@ -55,6 +57,12 @@ export function AppLayout() {
               }
             >
               {item.label}
+              {item.to === "/connections" && incomingCount > 0 && (
+                <span
+                  className="absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-card"
+                  aria-label="درخواست جدید"
+                />
+              )}
             </NavLink>
           ))}
         </nav>

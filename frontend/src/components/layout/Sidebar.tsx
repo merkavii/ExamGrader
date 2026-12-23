@@ -19,7 +19,9 @@ import {
   Users,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIncomingConnectionCount } from "@/hooks/useConnections";
 import { useServicesHealth } from "@/hooks/useDashboardStats";
+import { formatFaNumber } from "@/lib/formatNumber";
 import { cn } from "@/lib/utils";
 
 const TEACHER_NAV_ITEMS = [
@@ -45,6 +47,7 @@ export function Sidebar() {
   const { user } = useAuth();
   const isTeacher = user?.role !== "student";
   const { data: health } = useServicesHealth();
+  const incomingCount = useIncomingConnectionCount(user?.id);
   const navItems = isTeacher ? TEACHER_NAV_ITEMS : STUDENT_NAV_ITEMS;
 
   return (
@@ -76,8 +79,17 @@ export function Sidebar() {
               )
             }
           >
-            <item.icon className="h-4 w-4" />
-            {item.label}
+            <item.icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{item.label}</span>
+            {item.to === "/connections" && incomingCount > 0 && (
+              <span
+                className="mr-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold leading-none text-destructive-foreground"
+                title={`${formatFaNumber(incomingCount)} درخواست جدید`}
+                aria-label={`${formatFaNumber(incomingCount)} درخواست جدید`}
+              >
+                {incomingCount > 9 ? "+۹" : formatFaNumber(incomingCount)}
+              </span>
+            )}
           </NavLink>
         ))}
       </nav>
