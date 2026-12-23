@@ -229,6 +229,7 @@ export interface SheetProcessingItem {
   percentage?: number | null;
   overall_status: GradingStatus;
   is_online_submission?: boolean;
+  results_published?: boolean;
 }
 
 export interface ExamProcessingStatus {
@@ -488,4 +489,19 @@ export interface StudentExamResultDetail {
   max_total_score: number;
   percentage: number;
   items: StudentQuestionResultItem[];
+}
+
+export interface GradeObjection {
+  id: string;
+  exam_id: string;
+  exam_title: string;
+  student_id: string;
+  student_name: string;
+  question_id?: string | null;
+  question_text?: string | null;
+  reason?: string | null;
+  status: "pending" | "resolved" | "rejected" | string;
+  teacher_note?: string | null;
+  created_at: string;
+  updated_at?: string | null;
 }

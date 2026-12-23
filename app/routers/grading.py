@@ -3,22 +3,33 @@
 # * ==============================================================================
 
 import csv
+from datetime import datetime, timezone
 import io
+import uuid
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
+from sqlalchemy import select
 
 from app.dependencies import (
+    ConnectionRepositoryDep,
+    DbSession,
     ExamAttemptRepositoryDep,
     ExamRepositoryDep,
     GradeResultRepositoryDep,
     GradingServiceDep,
+    SchoolClassRepositoryDep,
     StudentAnswerRepositoryDep,
     StudentRepositoryDep,
     TeacherOrLegacyDep,
 )
 from app.routers.exams import _ensure_exam_access
-from app.schemas import ExamProcessingStatusResponse, SheetProcessingItem
+from app.schemas import (
+    ExamProcessingStatusResponse,
+    SheetProcessingItem,
+    StudentPublishBatchRequest,
+)
+from infrastructure.database.models import StudentExamPublicationORM
 from domain.models.enums import AnswerSource, GradingStatus
 from domain.models.grading_result import GradeHistoryEntry, GradeResult
 from grading.aggregator import ExamScoreSummary, ScoreAggregator
@@ -105,11 +116,14 @@ def get_exam_results(
 @router.get("/processing-status", response_model=ExamProcessingStatusResponse)
 def get_exam_processing_status(
     exam_id: str,
+    session: DbSession,
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
     student_answer_repository: StudentAnswerRepositoryDep,
     grade_result_repository: GradeResultRepositoryDep,
     exam_attempt_repository: ExamAttemptRepositoryDep,
+    connection_repository: ConnectionRepositoryDep,
+    class_repository: SchoolClassRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> ExamProcessingStatusResponse:
     exam = exam_repository.get_by_id(exam_id)
@@ -131,7 +145,23 @@ def get_exam_processing_status(
     for res in all_results:
         results_by_student.setdefault(res.student_id, []).append(res)
 
-    all_student_ids = list(set(answers_by_student.keys()) | set(results_by_student.keys()))
+    pub_rows = session.scalars(
+        select(StudentExamPublicationORM).where(
+            StudentExamPublicationORM.exam_id == exam_id
+        )
+    ).all()
+    pub_by_student = {p.student_id: bool(p.is_published) for p in pub_rows}
+
+    # ? شامل همه دانش‌آموزان مرتبط (عضو کلاس هدف یا متصل به معلم) + هرکسی که پاسخ/نتیجه دارد
+    roster_ids: set[str] = set(answers_by_student.keys()) | set(results_by_student.keys())
+    if exam.target_class_id:
+        for member in class_repository.list_students(exam.target_class_id):
+            roster_ids.add(member.id)
+    elif current_teacher is not None:
+        for sid in connection_repository.list_connected_student_ids(current_teacher.id):
+            roster_ids.add(sid)
+
+    all_student_ids = list(roster_ids)
     students_by_id = {
         s.id: s for s in student_repository.get_many_by_ids(all_student_ids)
     }
@@ -175,6 +205,7 @@ def get_exam_processing_status(
         is_online = sid in online_students or bool(
             attempt and attempt.status == "submitted"
         )
+        is_published = bool(exam.results_published) or pub_by_student.get(sid, False)
 
         sheet_items.append(
             SheetProcessingItem(
@@ -191,8 +222,17 @@ def get_exam_processing_status(
                 percentage=percentage,
                 overall_status=overall_status,
                 is_online_submission=is_online,
+                results_published=is_published,
             )
         )
+
+    # ? دانش‌آموزانی که پاسخ داده‌اند اول (روشن) و بقیه پایین‌تر (خاموش) نمایش داده می‌شوند
+    sheet_items.sort(
+        key=lambda item: (
+            0 if (item.answered_questions > 0 or item.graded_questions > 0) else 1,
+            item.student_full_name,
+        )
+    )
 
     return ExamProcessingStatusResponse(
         exam_id=exam.id,
@@ -204,6 +244,46 @@ def get_exam_processing_status(
         overridden_count=total_overridden,
         sheets=sheet_items,
     )
+
+
+@router.post("/publish-students")
+def publish_selected_students(
+    exam_id: str,
+    request: StudentPublishBatchRequest,
+    session: DbSession,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> dict:
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+
+    now = datetime.now(timezone.utc)
+    updated_count = 0
+    for sid in request.student_ids:
+        existing = session.scalars(
+            select(StudentExamPublicationORM).where(
+                StudentExamPublicationORM.exam_id == exam_id,
+                StudentExamPublicationORM.student_id == sid,
+            )
+        ).first()
+        if existing:
+            existing.is_published = request.publish
+            existing.published_at = now if request.publish else None
+        else:
+            session.add(
+                StudentExamPublicationORM(
+                    id=str(uuid.uuid4()),
+                    exam_id=exam_id,
+                    student_id=sid,
+                    is_published=request.publish,
+                    published_at=now if request.publish else None,
+                )
+            )
+        updated_count += 1
+    session.commit()
+    return {"updated_count": updated_count, "publish": request.publish}
 
 
 @router.get("/history", response_model=list[GradeHistoryEntry])

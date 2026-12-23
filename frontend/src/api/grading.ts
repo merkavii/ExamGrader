@@ -34,4 +34,13 @@ export const gradingApi = {
     apiRequest<GradeHistoryEntry[]>(`/exams/${examId}/history`),
 
   getReportCsvUrl: (examId: string) => `${API_BASE_URL}/exams/${examId}/report/csv`,
+
+  publishStudents: (examId: string, studentIds: string[], publish: boolean) =>
+    apiRequest<{ updated_count: number; publish: boolean }>(
+      `/exams/${examId}/publish-students`,
+      {
+        method: "POST",
+        body: { student_ids: studentIds, publish },
+      }
+    ),
 };

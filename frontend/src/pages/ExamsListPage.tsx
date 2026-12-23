@@ -4,7 +4,7 @@
 // ? Endpoint: GET /exams, DELETE /exams/{id}
 
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Clock, Copy, FileText, Lock, Plus, Search, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -18,6 +18,7 @@ import { useClasses } from "@/hooks/useClasses";
 import { useDeleteExam, useExams } from "@/hooks/useExams";
 
 export function ExamsListPage() {
+  const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const { data: exams, isLoading, isError, error } = useExams(search);
   const { data: classes } = useClasses();
@@ -103,12 +104,22 @@ export function ExamsListPage() {
       {exams && exams.length > 0 && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {exams.map((exam) => (
-            <Card key={exam.id} className="flex flex-col justify-between transition-shadow hover:shadow-md">
+            <Card
+              key={exam.id}
+              role="link"
+              tabIndex={0}
+              onClick={() => navigate(`/exams/${exam.id}`)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  navigate(`/exams/${exam.id}`);
+                }
+              }}
+              className="flex cursor-pointer flex-col justify-between transition-all hover:border-primary/50 hover:bg-accent/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <CardContent className="space-y-3 p-5">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to={`/exams/${exam.id}`} className="font-semibold hover:underline">
-                    {exam.title}
-                  </Link>
+                  <span className="font-semibold text-foreground">{exam.title}</span>
                   <Badge variant="secondary" className="flex shrink-0 items-center gap-1">
                     <FileText className="h-3 w-3" />
                     {exam.questions.length} سؤال
@@ -145,25 +156,26 @@ export function ExamsListPage() {
                     variant="outline"
                     size="sm"
                     className="gap-1 text-xs"
-                    onClick={() => copyShareLink(exam.share_token)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      copyShareLink(exam.share_token);
+                    }}
                   >
                     <Copy className="h-3.5 w-3.5" />
                     کپی لینک آزمون
                   </Button>
-                  <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="sm" asChild>
-                      <Link to={`/exams/${exam.id}`}>مدیریت</Link>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                      onClick={() => handleDelete(exam.id, exam.title)}
-                      title="حذف آزمون"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDelete(exam.id, exam.title);
+                    }}
+                    title="حذف آزمون"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </div>
               </CardContent>
             </Card>

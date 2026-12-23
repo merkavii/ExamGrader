@@ -18,6 +18,7 @@ from app.routers import (
     connections,
     exams,
     grading,
+    objections,
     question_bank,
     review,
     sheets,
@@ -60,6 +61,7 @@ app.include_router(analytics.router)
 app.include_router(ai_assistant.router)
 app.include_router(subscription.router)
 app.include_router(question_bank.router)
+app.include_router(objections.router)
 
 
 @app.get("/health")

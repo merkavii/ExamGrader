@@ -163,6 +163,7 @@ class SheetProcessingItem(BaseModel):
     percentage: float | None = None
     overall_status: GradingStatus
     is_online_submission: bool = False
+    results_published: bool = False
 
 
 class ExamProcessingStatusResponse(BaseModel):
@@ -287,6 +288,36 @@ class ExtractedAnswerPhotoResponse(BaseModel):
     text: str
     confidence: float
     question_id: str | None = None
+
+
+class StudentPublishBatchRequest(BaseModel):
+    student_ids: list[str] = Field(min_length=1)
+    publish: bool = True
+
+
+class GradeObjectionCreateRequest(BaseModel):
+    question_id: str | None = None
+    reason: str | None = None
+
+
+class GradeObjectionRespondRequest(BaseModel):
+    status: str = Field(pattern="^(resolved|rejected)$")
+    teacher_note: str | None = None
+
+
+class GradeObjectionResponse(BaseModel):
+    id: str
+    exam_id: str
+    exam_title: str = ""
+    student_id: str
+    student_name: str = ""
+    question_id: str | None = None
+    question_text: str | None = None
+    reason: str | None = None
+    status: str
+    teacher_note: str | None = None
+    created_at: datetime
+    updated_at: datetime | None = None
 
 
 class StudentQuestionResultItem(BaseModel):

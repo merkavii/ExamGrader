@@ -20,14 +20,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { PageHeader } from "@/components/common/PageHeader";
 import { GradingMethodBadge } from "@/components/common/StatusBadges";
 import { useExams } from "@/hooks/useExams";
+import { useRespondObjection, useTeacherObjections } from "@/hooks/useObjections";
 import { useOverrideGradeResult, useReviewQueue } from "@/hooks/useReview";
 import { formatAnswerContent } from "@/lib/formatAnswer";
-import type { AnswerContent, ReviewQueueItem } from "@/types/domain";
+import { formatFaNumber } from "@/lib/formatNumber";
+import type { AnswerContent, GradeObjection, ReviewQueueItem } from "@/types/domain";
 
 const ALL_EXAMS_VALUE = "__all__";
 
@@ -35,12 +38,14 @@ export function ReviewQueuePage() {
   const [examFilter, setExamFilter] = useState<string | undefined>(undefined);
   const { data: exams } = useExams();
   const { data: items, isLoading, isError, error } = useReviewQueue(examFilter);
+  const { data: objections, isLoading: objLoading } = useTeacherObjections(examFilter);
+  const pendingObjections = (objections ?? []).filter((o) => o.status === "pending").length;
 
   return (
     <div>
       <PageHeader
-        title="صف بازبینی"
-        description="مواردی که سیستم به آن‌ها اطمینان کافی نداشته و نیاز به بررسی، اصلاح یا تأیید معلم دارند"
+        title="صف بازبینی و اعتراض‌ها"
+        description="مواردی که نیاز به بررسی معلم دارند و اعتراض‌های ثبت‌شده توسط دانش‌آموزان"
       />
 
       <div className="mb-4 max-w-xs">
@@ -62,21 +67,135 @@ export function ReviewQueuePage() {
         </Select>
       </div>
 
-      {isLoading && <LoadingState />}
-      {isError && <ErrorState error={error} />}
+      <Tabs defaultValue="queue">
+        <TabsList>
+          <TabsTrigger value="queue" className="gap-1.5">
+            صف بازبینی ({formatFaNumber(items?.length ?? 0)})
+          </TabsTrigger>
+          <TabsTrigger value="objections" className="gap-1.5">
+            اعتراض‌های دانش‌آموزان
+            {pendingObjections > 0 ? (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground">
+                {formatFaNumber(pendingObjections)}
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                ({formatFaNumber(objections?.length ?? 0)})
+              </span>
+            )}
+          </TabsTrigger>
+        </TabsList>
 
-      {items && items.length === 0 && (
-        <EmptyState title="صف بازبینی خالی است" description="هیچ موردی نیازمند بررسی معلم نیست." />
-      )}
+        <TabsContent value="queue" className="mt-4">
+          {isLoading && <LoadingState />}
+          {isError && <ErrorState error={error} />}
 
-      {items && items.length > 0 && (
-        <div className="space-y-3">
-          {items.map((item) => (
-            <ReviewItemCard key={item.grade_result.id} item={item} />
-          ))}
-        </div>
-      )}
+          {items && items.length === 0 && (
+            <EmptyState
+              title="صف بازبینی خالی است"
+              description="هیچ موردی نیازمند بررسی معلم نیست."
+            />
+          )}
+
+          {items && items.length > 0 && (
+            <div className="space-y-3">
+              {items.map((item) => (
+                <ReviewItemCard key={item.grade_result.id} item={item} />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="objections" className="mt-4">
+          {objLoading && <LoadingState />}
+          {!objLoading && (!objections || objections.length === 0) && (
+            <EmptyState
+              title="اعتراضی ثبت نشده است"
+              description="هر زمان دانش‌آموزی به نمره خود اعتراض کند، اینجا نمایش داده می‌شود."
+            />
+          )}
+          {objections && objections.length > 0 && (
+            <div className="space-y-3">
+              {objections.map((obj) => (
+                <ObjectionCard key={obj.id} objection={obj} />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
+  );
+}
+
+function ObjectionCard({ objection }: { objection: GradeObjection }) {
+  const [note, setNote] = useState(objection.teacher_note ?? "");
+  const respond = useRespondObjection();
+
+  const handleRespond = (status: "resolved" | "rejected") => {
+    respond.mutate(
+      { objectionId: objection.id, status, teacherNote: note },
+      {
+        onSuccess: () =>
+          toast.success(status === "resolved" ? "اعتراض رسیدگی و تأیید شد" : "اعتراض رد شد"),
+        onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در ثبت پاسخ"),
+      }
+    );
+  };
+
+  return (
+    <Card className={objection.status === "pending" ? "border-warning/50" : undefined}>
+      <CardContent className="space-y-3 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="font-semibold">
+              {objection.student_name} · {objection.exam_title}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {objection.question_text
+                ? `سؤال: ${objection.question_text}`
+                : "اعتراض به کل کارنامه"}
+            </p>
+          </div>
+          {objection.status === "resolved" ? (
+            <Badge variant="success">تأیید و رسیدگی شد</Badge>
+          ) : objection.status === "rejected" ? (
+            <Badge variant="destructive">رد شد</Badge>
+          ) : (
+            <Badge variant="warning">در انتظار پاسخ</Badge>
+          )}
+        </div>
+
+        <div className="rounded-md bg-muted/50 p-3 text-sm">
+          <span className="text-xs font-semibold text-muted-foreground">دلیل دانش‌آموز: </span>
+          <span>{objection.reason || "دلیلی ذکر نشده است."}</span>
+        </div>
+
+        <div className="space-y-2">
+          <Input
+            placeholder="توضیح یا پاسخ معلم (اختیاری)..."
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={respond.isPending}
+              onClick={() => handleRespond("rejected")}
+            >
+              رد اعتراض
+            </Button>
+            <Button
+              size="sm"
+              disabled={respond.isPending}
+              onClick={() => handleRespond("resolved")}
+            >
+              تأیید و رسیدگی شد
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

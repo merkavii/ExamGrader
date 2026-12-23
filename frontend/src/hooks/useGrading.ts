@@ -71,3 +71,15 @@ export function useExamHistory(examId: string | undefined) {
     enabled: !!examId,
   });
 }
+
+export function usePublishSelectedStudents(examId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ studentIds, publish }: { studentIds: string[]; publish: boolean }) =>
+      gradingApi.publishStudents(examId, studentIds, publish),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["exams", examId, "processing-status"] });
+      queryClient.invalidateQueries({ queryKey: ["exams", examId] });
+    },
+  });
+}

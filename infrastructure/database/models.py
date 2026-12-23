@@ -212,3 +212,30 @@ class QuestionBankItemORM(Base):
     topic: Mapped[str | None] = mapped_column(String, nullable=True)
     usage_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class StudentExamPublicationORM(Base):
+    __tablename__ = "student_exam_publications"
+    __table_args__ = (
+        UniqueConstraint("exam_id", "student_id", name="uq_student_exam_publication"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), nullable=False)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), nullable=False)
+    is_published: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class GradeObjectionORM(Base):
+    __tablename__ = "grade_objections"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), nullable=False)
+    student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), nullable=False)
+    question_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending")
+    teacher_note: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

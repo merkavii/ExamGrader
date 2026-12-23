@@ -77,6 +77,7 @@ import {
   useExamProcessingStatus,
   useGradeAllSheets,
   useGradeSingleSheet,
+  usePublishSelectedStudents,
 } from "@/hooks/useGrading";
 import { useExamAnalytics } from "@/hooks/useAnalytics";
 import type { Exam, Question, QuestionImage, SheetProcessingItem } from "@/types/domain";
@@ -161,7 +162,7 @@ export function ExamDetailPage() {
                 }}
               >
                 <Send className="h-3.5 w-3.5" />
-                {exam.results_published ? "مخفی کردن کارنامه" : "انتشار کارنامه"}
+                {exam.results_published ? "مخفی کردن همه کارنامه‌ها" : "انتشار همه کارنامه‌ها"}
               </Button>
               <ExamSettingsDialog exam={exam} />
 
@@ -728,12 +729,14 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
   const navigate = useNavigate();
   const csvInputRef = useRef<HTMLInputElement>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [csvMenuOpen, setCsvMenuOpen] = useState(false);
 
   const { data: statusData, isLoading, isError, error } = useExamProcessingStatus(examId);
   const { data: students } = useStudents();
   const importCsv = useImportAnswersCsv(examId);
   const gradeAll = useGradeAllSheets(examId);
+  const publishSelected = usePublishSelectedStudents(examId);
 
   const handleCsvChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -768,9 +771,41 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
   if (isLoading) return <LoadingState />;
   if (isError) return <ErrorState error={error} />;
 
-  const gradedSheets = (statusData?.sheets ?? []).filter(
+  const toggleSelect = (sid: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(sid) ? prev.filter((id) => id !== sid) : [...prev, sid]
+    );
+  };
+
+  const handlePublishSelected = (publish: boolean) => {
+    if (selectedIds.length === 0) return;
+    publishSelected.mutate(
+      { studentIds: selectedIds, publish },
+      {
+        onSuccess: (res) => {
+          toast.success(
+            publish
+              ? `کارنامه ${formatFaNumber(res.updated_count)} دانش‌آموز انتخاب‌شده منتشر شد`
+              : `کارنامه ${formatFaNumber(res.updated_count)} دانش‌آموز مخفی شد`
+          );
+          setSelectedIds([]);
+        },
+        onError: (err) =>
+          toast.error(err instanceof ApiError ? err.detail : "خطا در تغییر وضعیت انتشار"),
+      }
+    );
+  };
+
+  const allSheets = statusData?.sheets ?? [];
+  const gradedSheets = allSheets.filter(
     (s) => s.percentage !== null && s.percentage !== undefined
   );
+  const selectableIds = allSheets
+    .filter((s) => s.answered_questions > 0 || s.graded_questions > 0)
+    .map((s) => s.student_id);
+  const allSelected =
+    selectableIds.length > 0 && selectableIds.every((id) => selectedIds.includes(id));
+
   const avgPercentage =
     gradedSheets.length > 0
       ? gradedSheets.reduce((acc, s) => acc + (s.percentage ?? 0), 0) / gradedSheets.length
@@ -885,20 +920,69 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
         </div>
       )}
 
-      {/* جدول جامع */}
+      {/* نوار انتخاب و انتشار فردی کارنامه‌ها */}
+      {selectedIds.length > 0 && (
+        <Card className="border-primary/40 bg-primary/5">
+          <CardContent className="flex flex-wrap items-center justify-between gap-2 p-3">
+            <span className="text-sm font-medium">
+              {formatFaNumber(selectedIds.length)} دانش‌آموز انتخاب شده‌اند
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                className="gap-1.5"
+                disabled={publishSelected.isPending}
+                onClick={() => handlePublishSelected(true)}
+              >
+                <Send className="h-3.5 w-3.5" />
+                انتشار کارنامه انتخاب‌شده‌ها
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={publishSelected.isPending}
+                onClick={() => handlePublishSelected(false)}
+              >
+                مخفی کردن انتخاب‌شده‌ها
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setSelectedIds([])}
+              >
+                لغو انتخاب
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* جدول جامع (روشن برای پاسخ‌داده‌شده، خاموش برای بدون پاسخ) */}
       {!statusData || statusData.sheets.length === 0 ? (
         <EmptyState
-          title="هنوز هیچ دانش‌آموزی برای این آزمون پاسخ ثبت نکرده"
-          description="از نوار ابزار بالا یک دانش‌آموز انتخاب کنید یا از منوی CSV فایل پاسخ‌ها را وارد نمایید."
+          title="دانش‌آموزی برای این آزمون ثبت نشده"
+          description="دانش‌آموزان متصل یا اعضای کلاس هدف به‌طور خودکار اینجا نمایش داده می‌شوند."
         />
       ) : (
         <div className="rounded-lg border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10 text-right">
+                  <input
+                    type="checkbox"
+                    aria-label="انتخاب همه دانش‌آموزان پاسخ‌داده"
+                    checked={allSelected}
+                    disabled={selectableIds.length === 0}
+                    onChange={() =>
+                      setSelectedIds(allSelected ? [] : selectableIds)
+                    }
+                    className="h-4 w-4 rounded border-input"
+                  />
+                </TableHead>
                 <TableHead className="text-right">دانش‌آموز</TableHead>
                 <TableHead className="text-right">تعداد پاسخ‌ها</TableHead>
-                <TableHead className="text-right">وضعیت پردازش</TableHead>
+                <TableHead className="text-right">وضعیت پردازش / انتشار</TableHead>
                 <TableHead className="text-right">نمره</TableHead>
                 <TableHead className="text-right">درصد</TableHead>
                 <TableHead className="text-right">عملیات</TableHead>
@@ -906,7 +990,13 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
             </TableHeader>
             <TableBody>
               {statusData.sheets.map((sheet) => (
-                <SheetResultRow key={sheet.student_id} examId={examId} sheet={sheet} />
+                <SheetResultRow
+                  key={sheet.student_id}
+                  examId={examId}
+                  sheet={sheet}
+                  selected={selectedIds.includes(sheet.student_id)}
+                  onToggleSelect={() => toggleSelect(sheet.student_id)}
+                />
               ))}
             </TableBody>
           </Table>
@@ -916,9 +1006,21 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
   );
 }
 
-function SheetResultRow({ examId, sheet }: { examId: string; sheet: SheetProcessingItem }) {
+function SheetResultRow({
+  examId,
+  sheet,
+  selected,
+  onToggleSelect,
+}: {
+  examId: string;
+  sheet: SheetProcessingItem;
+  selected: boolean;
+  onToggleSelect: () => void;
+}) {
   const gradeSheet = useGradeSingleSheet(examId, sheet.student_id);
-  const isComplete = sheet.answered_questions === sheet.total_questions;
+  const publishSingle = usePublishSelectedStudents(examId);
+  const hasParticipated = sheet.answered_questions > 0 || sheet.graded_questions > 0;
+  const isComplete = sheet.answered_questions === sheet.total_questions && sheet.total_questions > 0;
   const hasScore = sheet.total_score !== null && sheet.total_score !== undefined;
   const pct = Math.min(100, Math.max(0, sheet.percentage ?? 0));
   const barColor =
@@ -931,35 +1033,96 @@ function SheetResultRow({ examId, sheet }: { examId: string; sheet: SheetProcess
     });
   };
 
+  const handleTogglePublish = () => {
+    const next = !sheet.results_published;
+    publishSingle.mutate(
+      { studentIds: [sheet.student_id], publish: next },
+      {
+        onSuccess: () =>
+          toast.success(
+            next
+              ? `کارنامه ${sheet.student_full_name} منتشر شد`
+              : `کارنامه ${sheet.student_full_name} مخفی شد`
+          ),
+        onError: (err) =>
+          toast.error(err instanceof ApiError ? err.detail : "خطا در تغییر وضعیت انتشار"),
+      }
+    );
+  };
+
   return (
-    <TableRow>
+    <TableRow className={!hasParticipated ? "opacity-50" : selected ? "bg-primary/5" : undefined}>
+      <TableCell className="text-right">
+        <input
+          type="checkbox"
+          disabled={!hasParticipated}
+          checked={selected}
+          onChange={onToggleSelect}
+          className="h-4 w-4 rounded border-input disabled:opacity-30"
+          aria-label={`انتخاب ${sheet.student_full_name}`}
+        />
+      </TableCell>
       <TableCell className="text-right font-medium">
-        <div>{sheet.student_full_name}</div>
-        {sheet.student_code && (
-          <div className="text-xs text-muted-foreground" dir="ltr">
-            {sheet.student_code}
+        <Link
+          to={
+            hasParticipated
+              ? `/exams/${examId}/students/${sheet.student_id}/result`
+              : `/exams/${examId}/students/${sheet.student_id}/answer`
+          }
+          className="inline-flex items-center gap-2 hover:underline"
+        >
+          <span
+            className={`h-2 w-2 shrink-0 rounded-full ${
+              hasParticipated ? "bg-emerald-500" : "bg-zinc-600"
+            }`}
+            title={hasParticipated ? "پاسخ ثبت کرده" : "هنوز پاسخ نداده"}
+          />
+          <div>
+            <div>{sheet.student_full_name}</div>
+            {sheet.student_code && (
+              <div className="text-xs font-normal text-muted-foreground" dir="ltr">
+                {sheet.student_code}
+              </div>
+            )}
           </div>
+        </Link>
+      </TableCell>
+      <TableCell className="text-right">
+        {hasParticipated ? (
+          <Badge variant={isComplete ? "success" : "warning"}>
+            {formatFaNumber(sheet.answered_questions)} از {formatFaNumber(sheet.total_questions)}
+          </Badge>
+        ) : (
+          <span className="text-xs text-muted-foreground">بدون پاسخ</span>
         )}
       </TableCell>
       <TableCell className="text-right">
-        <Badge variant={isComplete ? "success" : "warning"}>
-          {formatFaNumber(sheet.answered_questions)} از {formatFaNumber(sheet.total_questions)}
-        </Badge>
-      </TableCell>
-      <TableCell className="text-right">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline" className="gap-1 text-xs">
-            {sheet.is_online_submission ? (
-              <>
-                <Lock className="h-3 w-3" />
-                آنلاین
-              </>
+        {hasParticipated ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline" className="gap-1 text-xs">
+              {sheet.is_online_submission ? (
+                <>
+                  <Lock className="h-3 w-3" />
+                  آنلاین
+                </>
+              ) : (
+                "آپلودی / دستی"
+              )}
+            </Badge>
+            <GradingStatusBadge status={sheet.overall_status} />
+            {sheet.results_published ? (
+              <Badge variant="success" className="text-[10px]">
+                منتشرشده
+              </Badge>
             ) : (
-              "آپلودی / دستی"
+              <Badge variant="secondary" className="text-[10px]">
+                مخفی
+              </Badge>
             )}
-          </Badge>
-          <GradingStatusBadge status={sheet.overall_status} />
-        </div>
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">شرکت نکرده</span>
+        )}
       </TableCell>
       <TableCell className="text-right">
         {hasScore ? (
@@ -989,28 +1152,50 @@ function SheetResultRow({ examId, sheet }: { examId: string; sheet: SheetProcess
       </TableCell>
       <TableCell className="text-right">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" asChild className="gap-1">
-            <Link to={`/exams/${examId}/students/${sheet.student_id}/result`}>
-              <Eye className="h-3.5 w-3.5" />
-              مشاهده پاسخ‌ها
-            </Link>
-          </Button>
-          {!sheet.is_online_submission && (
-            <Button variant="ghost" size="sm" asChild className="text-muted-foreground">
+          {hasParticipated ? (
+            <>
+              <Button size="sm" asChild className="gap-1">
+                <Link to={`/exams/${examId}/students/${sheet.student_id}/result`}>
+                  <Eye className="h-3.5 w-3.5" />
+                  پاسخ‌ها
+                </Link>
+              </Button>
+              {hasScore && (
+                <Button
+                  size="sm"
+                  variant={sheet.results_published ? "secondary" : "outline"}
+                  onClick={handleTogglePublish}
+                  disabled={publishSingle.isPending}
+                >
+                  <Send className="h-3 w-3" />
+                  {sheet.results_published ? "مخفی" : "انتشار"}
+                </Button>
+              )}
+              {!sheet.is_online_submission && (
+                <Button variant="ghost" size="sm" asChild className="text-muted-foreground">
+                  <Link to={`/exams/${examId}/students/${sheet.student_id}/answer`}>
+                    ویرایش
+                  </Link>
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleGrade}
+                disabled={gradeSheet.isPending}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${gradeSheet.isPending ? "animate-spin" : ""}`} />
+                {gradeSheet.isPending ? "تصحیح..." : hasScore ? "مجدد" : "تصحیح"}
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" size="sm" asChild>
               <Link to={`/exams/${examId}/students/${sheet.student_id}/answer`}>
-                ثبت/ویرایش
+                <UserPlus className="h-3.5 w-3.5" />
+                آپلود برگه
               </Link>
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleGrade}
-            disabled={gradeSheet.isPending}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${gradeSheet.isPending ? "animate-spin" : ""}`} />
-            {gradeSheet.isPending ? "در حال تصحیح..." : hasScore ? "تصحیح مجدد" : "تصحیح"}
-          </Button>
         </div>
       </TableCell>
     </TableRow>

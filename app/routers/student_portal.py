@@ -3,11 +3,14 @@
 # * ==============================================================================
 
 from datetime import datetime, timedelta, timezone
+import uuid
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from sqlalchemy import select
 
 from app.dependencies import (
     ConnectionRepositoryDep,
+    DbSession,
     ExamAttemptRepositoryDep,
     ExamRepositoryDep,
     GradeResultRepositoryDep,
@@ -20,6 +23,8 @@ from app.dependencies import (
 from app.schemas import (
     ExamUnlockRequest,
     ExtractedAnswerPhotoResponse,
+    GradeObjectionCreateRequest,
+    GradeObjectionResponse,
     SanitizedQuestionResponse,
     StudentExamListItem,
     StudentExamResultDetailResponse,
@@ -33,6 +38,7 @@ from domain.models.exam import Exam
 from domain.models.grading_result import GradeResult
 from domain.models.user import UserProfile
 from grading.aggregator import ScoreAggregator
+from infrastructure.database.models import GradeObjectionORM, StudentExamPublicationORM
 from input.manual.manual_input_handler import build_student_answer_from_manual_input
 from input.validation import InputValidationError, validate_image_upload
 from ocr.gemini_vision_client import GeminiVisionError, extract_single_answer_text
@@ -57,15 +63,28 @@ def _exam_schedule_status(exam: Exam, now: datetime | None = None) -> str:
     return "open"
 
 
-def _can_student_view_results(exam: Exam, exam_results: list[GradeResult]) -> bool:
+def _can_student_view_results(
+    exam: Exam,
+    exam_results: list[GradeResult],
+    student_published: bool = False,
+) -> bool:
     if not exam_results:
         return False
-    if exam.results_published:
+    if student_published or exam.results_published:
         return True
     if exam.auto_grade_and_publish:
         has_pending_review = any(r.status.value == "needs_review" for r in exam_results)
         return not has_pending_review
     return False
+
+
+def _student_published_map(session, student_id: str) -> dict[str, bool]:
+    rows = session.scalars(
+        select(StudentExamPublicationORM).where(
+            StudentExamPublicationORM.student_id == student_id
+        )
+    ).all()
+    return {r.exam_id: bool(r.is_published) for r in rows}
 
 
 def _ensure_student_can_access_exam(
@@ -103,6 +122,7 @@ def list_my_teachers(
 
 @router.get("/exams", response_model=list[StudentExamListItem])
 def list_available_exams(
+    session: DbSession,
     current_student: StudentUserDep,
     connection_repository: ConnectionRepositoryDep,
     class_repository: SchoolClassRepositoryDep,
@@ -125,6 +145,7 @@ def list_available_exams(
     results_by_exam: dict[str, list[GradeResult]] = {}
     for res in grade_result_repository.get_by_student(current_student.id):
         results_by_exam.setdefault(res.exam_id, []).append(res)
+    pub_by_exam = _student_published_map(session, current_student.id)
 
     items: list[StudentExamListItem] = []
     for exam in exams:
@@ -140,7 +161,9 @@ def list_available_exams(
         )
         attempt = attempts_by_exam.get(exam.id)
         exam_results = results_by_exam.get(exam.id, [])
-        is_graded = _can_student_view_results(exam, exam_results)
+        is_graded = _can_student_view_results(
+            exam, exam_results, student_published=pub_by_exam.get(exam.id, False)
+        )
         summary = (
             ScoreAggregator.aggregate(current_student.id, exam.id, exam_results)
             if is_graded
@@ -422,6 +445,7 @@ def submit_student_exam(
 
 @router.get("/history", response_model=list[StudentHistoryItem])
 def get_student_history(
+    session: DbSession,
     current_student: StudentUserDep,
     exam_attempt_repository: ExamAttemptRepositoryDep,
     grade_result_repository: GradeResultRepositoryDep,
@@ -442,6 +466,7 @@ def get_student_history(
     }
 
     attempts_by_exam = {a.exam_id: a for a in attempts}
+    pub_by_exam = _student_published_map(session, current_student.id)
     history: list[StudentHistoryItem] = []
 
     for eid in exam_ids:
@@ -455,7 +480,9 @@ def get_student_history(
             if exam.owner_teacher_id
             else None
         )
-        is_visible = _can_student_view_results(exam, exam_results)
+        is_visible = _can_student_view_results(
+            exam, exam_results, student_published=pub_by_exam.get(eid, False)
+        )
         summary = (
             ScoreAggregator.aggregate(current_student.id, eid, exam_results)
             if is_visible
@@ -486,6 +513,7 @@ def get_student_history(
 @router.get("/history/{exam_id}/result", response_model=StudentExamResultDetailResponse)
 def get_student_exam_result_detail(
     exam_id: str,
+    session: DbSession,
     current_student: StudentUserDep,
     exam_repository: ExamRepositoryDep,
     grade_result_repository: GradeResultRepositoryDep,
@@ -499,7 +527,10 @@ def get_student_exam_result_detail(
     results = grade_result_repository.get_by_student_and_exam(
         current_student.id, exam_id
     )
-    if not results or not _can_student_view_results(exam, results):
+    pub_by_exam = _student_published_map(session, current_student.id)
+    if not results or not _can_student_view_results(
+        exam, results, student_published=pub_by_exam.get(exam_id, False)
+    ):
         raise HTTPException(
             status_code=404, detail="نتیجه تصحیح این آزمون هنوز توسط معلم منتشر نشده است."
         )
@@ -545,4 +576,104 @@ def get_student_exam_result_detail(
         max_total_score=summary.max_total_score,
         percentage=summary.percentage,
         items=items,
+    )
+
+
+@router.get("/history/{exam_id}/objections", response_model=list[GradeObjectionResponse])
+def list_student_exam_objections(
+    exam_id: str,
+    session: DbSession,
+    current_student: StudentUserDep,
+    exam_repository: ExamRepositoryDep,
+) -> list[GradeObjectionResponse]:
+    exam = exam_repository.get_by_id(exam_id, include_deleted=True)
+    if not exam:
+        raise HTTPException(status_code=404, detail="آزمون یافت نشد.")
+    rows = session.scalars(
+        select(GradeObjectionORM)
+        .where(
+            GradeObjectionORM.exam_id == exam_id,
+            GradeObjectionORM.student_id == current_student.id,
+        )
+        .order_by(GradeObjectionORM.created_at.desc())
+    ).all()
+    q_map = {q.id: q.question_text for q in exam.questions}
+    return [
+        GradeObjectionResponse(
+            id=r.id,
+            exam_id=r.exam_id,
+            exam_title=exam.title,
+            student_id=r.student_id,
+            student_name=current_student.full_name,
+            question_id=r.question_id,
+            question_text=q_map.get(r.question_id) if r.question_id else None,
+            reason=r.reason,
+            status=r.status,
+            teacher_note=r.teacher_note,
+            created_at=_to_utc(r.created_at) or r.created_at,
+            updated_at=_to_utc(r.updated_at),
+        )
+        for r in rows
+    ]
+
+
+@router.post("/history/{exam_id}/objections", response_model=GradeObjectionResponse, status_code=201)
+def create_student_objection(
+    exam_id: str,
+    request: GradeObjectionCreateRequest,
+    session: DbSession,
+    current_student: StudentUserDep,
+    exam_repository: ExamRepositoryDep,
+    grade_result_repository: GradeResultRepositoryDep,
+) -> GradeObjectionResponse:
+    exam = exam_repository.get_by_id(exam_id, include_deleted=True)
+    if not exam:
+        raise HTTPException(status_code=404, detail="آزمون یافت نشد.")
+    results = grade_result_repository.get_by_student_and_exam(
+        current_student.id, exam_id
+    )
+    pub_by_exam = _student_published_map(session, current_student.id)
+    if not results or not _can_student_view_results(
+        exam, results, student_published=pub_by_exam.get(exam_id, False)
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="فقط پس از انتشار کارنامه می‌توانید اعتراض ثبت کنید.",
+        )
+
+    q_text = None
+    if request.question_id:
+        q_obj = next((q for q in exam.questions if q.id == request.question_id), None)
+        if not q_obj:
+            raise HTTPException(status_code=400, detail="سؤال انتخاب‌شده متعلق به این آزمون نیست.")
+        q_text = q_obj.question_text
+
+    now = datetime.now(timezone.utc)
+    clean_reason = request.reason.strip() if request.reason and request.reason.strip() else None
+    orm = GradeObjectionORM(
+        id=str(uuid.uuid4()),
+        exam_id=exam_id,
+        student_id=current_student.id,
+        question_id=request.question_id,
+        reason=clean_reason,
+        status="pending",
+        teacher_note=None,
+        created_at=now,
+        updated_at=None,
+    )
+    session.add(orm)
+    session.commit()
+    return GradeObjectionResponse(
+        id=orm.id,
+        exam_id=orm.exam_id,
+        exam_title=exam.title,
+        student_id=orm.student_id,
+        student_name=current_student.full_name,
+        question_id=orm.question_id,
+        question_text=q_text,
+        reason=orm.reason,
+        status=orm.status,
+        teacher_note=orm.teacher_note,
+        created_at=now,
+        updated_at=None,
     )
