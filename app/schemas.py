@@ -295,6 +295,8 @@ class AIGenerateQuestionRequest(BaseModel):
     grade_level: str | None = None
     difficulty: str = "medium"  # easy | medium | hard
     max_score: float | None = Field(default=None, gt=0)
+    model_id: str | None = None
+    plan: str | None = None
 
 
 class AIImproveQuestionRequest(BaseModel):
@@ -307,6 +309,8 @@ class AIImproveQuestionRequest(BaseModel):
     rubric: Rubric | None = None
     topic: str | None = None
     instructions: str | None = None
+    model_id: str | None = None
+    plan: str | None = None
 
 
 class AIGenerateExamRequest(BaseModel):
@@ -316,3 +320,5 @@ class AIGenerateExamRequest(BaseModel):
     grade_level: str | None = None
     difficulty: str = "medium"  # easy | medium | hard
     question_counts: dict[QuestionType, int]
+    model_id: str | None = None
+    plan: str | None = None

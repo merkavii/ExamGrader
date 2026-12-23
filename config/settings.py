@@ -4,6 +4,7 @@
 
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +15,37 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen2.5:7b"
     ollama_base_url: str = "http://localhost:11434"
     ollama_timeout_seconds: int = 60
+
+    # ? کلیدها و آدرس‌های Providerهای ابری هوش مصنوعی (فقط از env خوانده می‌شوند، هرگز در کد ذخیره نمی‌شوند)
+    gemini_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("EXAM_GRADER_GEMINI_API_KEY", "GEMINI_API_KEY"),
+    )
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+
+    deepseek_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("EXAM_GRADER_DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"),
+    )
+    deepseek_base_url: str = "https://api.deepseek.com/v1"
+
+    groq_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("EXAM_GRADER_GROQ_API_KEY", "GROQ_API_KEY"),
+    )
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+
+    kilo_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("EXAM_GRADER_KILO_API_KEY", "KILO_API_KEY"),
+    )
+    kilo_base_url: str = "https://api.kilo.ai/api/gateway"
+
+    cloud_llm_timeout_seconds: int = 60
+    ai_health_cache_ttl_seconds: int = 60
+
+    # ? کاربرانی که فعلاً به تمام مدل‌ها و امکانات AI دسترسی کامل دارند
+    ai_admin_usernames: list[str] = ["alireza"]
 
     # ? لیست origin های مجاز برای CORS - در محیط واقعی به دامنه Frontend محدود شود.
     cors_allowed_origins: list[str] = ["*"]

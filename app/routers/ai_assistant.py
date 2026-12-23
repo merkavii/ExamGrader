@@ -4,13 +4,20 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 
 from ai.exam_assistant import (
     AIAssistantError,
+    AIExamAssistant,
     AIExamDraft,
     AIQuestionDraft,
     AIQuestionImprovement,
+)
+from ai.model_registry import (
+    AIModelsResponse,
+    ModelAccessError,
+    list_available_models,
+    resolve_model_client,
 )
 from ai.source_text_extractor import (
     ExtractedSourceTextResponse,
@@ -23,6 +30,7 @@ from app.schemas import (
     AIGenerateQuestionRequest,
     AIImproveQuestionRequest,
 )
+from config.settings import get_settings
 from input.validation import InputValidationError
 
 router = APIRouter(prefix="/ai", tags=["ai-assistant"])
@@ -39,6 +47,41 @@ def _handle_ai_error(error: AIAssistantError) -> HTTPException:
     if "برقرار نشد" in message:
         return HTTPException(status_code=503, detail=message)
     return HTTPException(status_code=422, detail=message)
+
+
+def _select_assistant(
+    default_assistant: AIExamAssistant,
+    model_id: str | None,
+    plan: str | None,
+    username: str | None,
+) -> AIExamAssistant:
+    if not model_id:
+        return default_assistant
+    try:
+        client, _ = resolve_model_client(
+            model_id=model_id,
+            settings=get_settings(),
+            username=username,
+            requested_plan=plan,
+        )
+    except ModelAccessError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error))
+    return AIExamAssistant(llm_client=client)
+
+
+@router.get("/models", response_model=AIModelsResponse)
+def list_ai_models(
+    current_teacher: TeacherOrLegacyDep,
+    plan: str | None = Query(default=None),
+    refresh: bool = Query(default=False),
+) -> AIModelsResponse:
+    username = current_teacher.username if current_teacher is not None else None
+    return list_available_models(
+        settings=get_settings(),
+        username=username,
+        requested_plan=plan,
+        refresh=refresh,
+    )
 
 
 @router.post("/extract-source", response_model=ExtractedSourceTextResponse)
@@ -76,9 +119,10 @@ def generate_question(
     assistant: AIExamAssistantDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> AIQuestionDraft:
-    _ = current_teacher
+    username = current_teacher.username if current_teacher is not None else None
+    selected = _select_assistant(assistant, request.model_id, request.plan, username)
     try:
-        return assistant.generate_question(
+        return selected.generate_question(
             question_type=request.question_type,
             topic=request.topic,
             source_text=request.source_text,
@@ -96,9 +140,10 @@ def improve_question(
     assistant: AIExamAssistantDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> AIQuestionImprovement:
-    _ = current_teacher
+    username = current_teacher.username if current_teacher is not None else None
+    selected = _select_assistant(assistant, request.model_id, request.plan, username)
     try:
-        return assistant.improve_question(
+        return selected.improve_question(
             question_text=request.question_text,
             question_type=request.question_type,
             correct_answer=request.correct_answer,
@@ -119,9 +164,10 @@ def generate_exam(
     assistant: AIExamAssistantDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> AIExamDraft:
-    _ = current_teacher
+    username = current_teacher.username if current_teacher is not None else None
+    selected = _select_assistant(assistant, request.model_id, request.plan, username)
     try:
-        return assistant.generate_exam(
+        return selected.generate_exam(
             question_counts=request.question_counts,
             title=request.title,
             topic=request.topic,

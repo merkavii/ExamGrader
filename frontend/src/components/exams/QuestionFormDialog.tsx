@@ -33,7 +33,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useGenerateAiQuestion, useImproveAiQuestion } from "@/hooks/useAiAssistant";
+import {
+  getSavedTeacherPlan,
+  useGenerateAiQuestion,
+  useImproveAiQuestion,
+} from "@/hooks/useAiAssistant";
+import { AiModelSelector } from "@/components/exams/AiModelSelector";
+import { useAuth } from "@/contexts/AuthContext";
 import { useAddQuestion, useUpdateQuestion } from "@/hooks/useExams";
 import { formatAnswerContent } from "@/lib/formatAnswer";
 import type { CorrectAnswer, Question, QuestionImage, QuestionType } from "@/types/domain";
@@ -48,12 +54,14 @@ interface QuestionFormDialogProps {
 
 export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDialogProps) {
   const isEdit = Boolean(question);
+  const { user } = useAuth();
   const addQuestion = useAddQuestion(examId);
   const updateQuestion = useUpdateQuestion(examId);
   const generateAiQuestion = useGenerateAiQuestion();
   const improveAiQuestion = useImproveAiQuestion();
 
   const [open, setOpen] = useState(false);
+  const [selectedModelId, setSelectedModelId] = useState("");
   const [showAiGen, setShowAiGen] = useState(false);
   const [aiTopic, setAiTopic] = useState("");
   const [aiDifficulty, setAiDifficulty] = useState<AIDifficulty>("medium");
@@ -191,6 +199,8 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
         source_text: clean.length > 80 ? clean : null,
         difficulty: aiDifficulty,
         max_score: Number(maxScore) > 0 ? Number(maxScore) : null,
+        model_id: selectedModelId || null,
+        plan: getSavedTeacherPlan(user?.id),
       },
       {
         onSuccess: (draft) => {
@@ -244,6 +254,8 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
         numeric_tolerance: currentTol,
         rubric: currentRubric,
         topic: topic.trim() || null,
+        model_id: selectedModelId || null,
+        plan: getSavedTeacherPlan(user?.id),
       },
       {
         onSuccess: (res) => {
@@ -394,6 +406,8 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
               </Button>
             </div>
           </div>
+
+          <AiModelSelector value={selectedModelId} onChange={setSelectedModelId} compact />
 
           {showAiGen && (
             <div className="flex flex-col gap-2 border-t border-primary/15 pt-2.5 sm:flex-row">

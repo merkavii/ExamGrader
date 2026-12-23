@@ -328,7 +328,7 @@ class AIExamAssistant:
             raw_text = self._llm.complete(prompt)
         except Exception as error:
             raise AIAssistantError(
-                f"ارتباط با سرویس هوش مصنوعی (Ollama) برقرار نشد: {error}"
+                f"ارتباط با سرویس هوش مصنوعی برقرار نشد ({type(error).__name__})."
             ) from error
         try:
             data = parse_json_response(raw_text)

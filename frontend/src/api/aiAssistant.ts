@@ -6,6 +6,30 @@ import { apiRequest, apiUpload } from "./client";
 import type { CorrectAnswer, QuestionType, Rubric } from "@/types/domain";
 
 export type AIDifficulty = "easy" | "medium" | "hard";
+export type AIProviderId = "ollama" | "gemini" | "groq" | "deepseek" | "kilo";
+export type AIPlanTier = "free" | "pro" | "school";
+
+export interface AIModelOption {
+  id: string;
+  provider: AIProviderId;
+  model_name: string;
+  label: string;
+  provider_label: string;
+  description: string;
+  min_plan: AIPlanTier;
+  badge?: string | null;
+  configured: boolean;
+  available: boolean;
+  allowed: boolean;
+  reason?: string | null;
+}
+
+export interface AIModelsResponse {
+  effective_plan: AIPlanTier;
+  is_unrestricted: boolean;
+  models: AIModelOption[];
+  default_model_id?: string | null;
+}
 
 export interface ExtractedSourceText {
   text: string;
@@ -45,6 +69,8 @@ export interface AIGenerateQuestionPayload {
   grade_level?: string | null;
   difficulty?: AIDifficulty;
   max_score?: number | null;
+  model_id?: string | null;
+  plan?: AIPlanTier | null;
 }
 
 export interface AIImproveQuestionPayload {
@@ -57,6 +83,8 @@ export interface AIImproveQuestionPayload {
   rubric?: Rubric | null;
   topic?: string | null;
   instructions?: string | null;
+  model_id?: string | null;
+  plan?: AIPlanTier | null;
 }
 
 export interface AIGenerateExamPayload {
@@ -66,9 +94,19 @@ export interface AIGenerateExamPayload {
   grade_level?: string | null;
   difficulty?: AIDifficulty;
   question_counts: Partial<Record<QuestionType, number>>;
+  model_id?: string | null;
+  plan?: AIPlanTier | null;
 }
 
 export const aiAssistantApi = {
+  listModels: (plan?: AIPlanTier | null, refresh = false) => {
+    const params = new URLSearchParams();
+    if (plan) params.set("plan", plan);
+    if (refresh) params.set("refresh", "true");
+    const qs = params.toString();
+    return apiRequest<AIModelsResponse>(`/ai/models${qs ? `?${qs}` : ""}`);
+  },
+
   extractSource: (file: File) => {
     const formData = new FormData();
     formData.append("file", file);

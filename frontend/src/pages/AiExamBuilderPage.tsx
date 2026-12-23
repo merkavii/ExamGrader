@@ -34,7 +34,9 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { useExtractAiSource, useGenerateAiExam } from "@/hooks/useAiAssistant";
+import { useExtractAiSource, useGenerateAiExam, getSavedTeacherPlan } from "@/hooks/useAiAssistant";
+import { AiModelSelector } from "@/components/exams/AiModelSelector";
+import { useAuth } from "@/contexts/AuthContext";
 import { useClasses } from "@/hooks/useClasses";
 import { formatAnswerContent } from "@/lib/formatAnswer";
 import { formatFaNumber } from "@/lib/formatNumber";
@@ -54,9 +56,11 @@ const DEFAULT_COUNTS: Record<QuestionType, number> = {
 export function AiExamBuilderPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { user } = useAuth();
   const { data: classes } = useClasses();
   const extractSource = useExtractAiSource();
   const generateExam = useGenerateAiExam();
+  const [selectedModelId, setSelectedModelId] = useState("");
 
   const [sourceMode, setSourceMode] = useState<"topic" | "source">("topic");
   const [title, setTitle] = useState("");
@@ -126,6 +130,8 @@ export function AiExamBuilderPage() {
         grade_level: gradeLevel.trim() || null,
         difficulty,
         question_counts: activeCounts,
+        model_id: selectedModelId || null,
+        plan: getSavedTeacherPlan(user?.id),
       },
       {
         onSuccess: (res) => {
@@ -315,6 +321,10 @@ export function AiExamBuilderPage() {
               <CardTitle className="text-base">تنظیمات سؤالات و مشخصات آزمون</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              <div className="rounded-lg border bg-secondary/30 p-3">
+                <AiModelSelector value={selectedModelId} onChange={setSelectedModelId} />
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-1.5">
                   <Label>عنوان آزمون (اختیاری)</Label>
