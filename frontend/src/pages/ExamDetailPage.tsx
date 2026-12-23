@@ -240,6 +240,12 @@ export function ExamDetailPage() {
           <Badge variant={exam.results_published ? "success" : "warning"}>
             {exam.results_published ? "کارنامه منتشرشده" : "کارنامه مخفی (در انتظار انتشار شما)"}
           </Badge>
+          {exam.allow_student_photo_upload && (
+            <Badge variant="outline" className="gap-1">
+              <ImageIcon className="h-3.5 w-3.5" />
+              ارسال عکس توسط دانش‌آموز فعال
+            </Badge>
+          )}
         </div>
       </div>
 
@@ -300,6 +306,9 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
   const [autoGradeAndPublish, setAutoGradeAndPublish] = useState(
     Boolean(exam.auto_grade_and_publish)
   );
+  const [allowStudentPhotoUpload, setAllowStudentPhotoUpload] = useState(
+    Boolean(exam.allow_student_photo_upload)
+  );
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -312,6 +321,7 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
       setAccessPassword("");
       setClearPassword(false);
       setAutoGradeAndPublish(Boolean(exam.auto_grade_and_publish));
+      setAllowStudentPhotoUpload(Boolean(exam.allow_student_photo_upload));
     }
   }
 
@@ -332,6 +342,7 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
         access_password: accessPassword.trim() ? accessPassword.trim() : null,
         clear_password: clearPassword,
         auto_grade_and_publish: autoGradeAndPublish,
+        allow_student_photo_upload: allowStudentPhotoUpload,
       },
       {
         onSuccess: () => {
@@ -439,6 +450,23 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
               <span
                 className="text-muted-foreground"
                 title="پس از ارسال پاسخ توسط دانش‌آموز، سیستم آزمون را تصحیح می‌کند و اگر نیاز به بازبینی انسانی نباشد، نتیجه را فوراً منتشر می‌کند."
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+              </span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2 rounded-md border bg-secondary/30 p-2.5 text-xs">
+            <input
+              type="checkbox"
+              checked={allowStudentPhotoUpload}
+              onChange={(e) => setAllowStudentPhotoUpload(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-input"
+            />
+            <span className="flex items-center gap-1.5 font-medium">
+              اجازه ارسال عکس پاسخ دست‌نویس توسط دانش‌آموز
+              <span
+                className="text-muted-foreground"
+                title="اگر فعال باشد، دانش‌آموز روی سؤالات عددی، پاسخ کوتاه و تشریحی می‌تواند عکس پاسخ خود را برای تبدیل به متن با AI ارسال کند."
               >
                 <HelpCircle className="h-3.5 w-3.5" />
               </span>

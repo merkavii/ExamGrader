@@ -58,6 +58,10 @@ def run_migrations(engine: Engine) -> None:
             conn.execute(
                 text("ALTER TABLE exams ADD COLUMN results_published BOOLEAN NOT NULL DEFAULT 0")
             )
+        if "allow_student_photo_upload" not in exam_cols:
+            conn.execute(
+                text("ALTER TABLE exams ADD COLUMN allow_student_photo_upload BOOLEAN NOT NULL DEFAULT 0")
+            )
         if "is_deleted" not in exam_cols:
             conn.execute(text("ALTER TABLE exams ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0"))
 

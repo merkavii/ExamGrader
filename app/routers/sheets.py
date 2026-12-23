@@ -25,7 +25,8 @@ from domain.models.student import StudentAnswer
 from extraction.answer_sheet_extractor import AnswerSheetExtractionResult
 from input.manual.manual_input_handler import build_student_answer_from_manual_input
 from input.pdf.pdf_input_processor import PDFExtractionResult
-from input.validation import InputValidationError
+from input.validation import InputValidationError, validate_image_upload
+from ocr.gemini_vision_client import GeminiVisionError, extract_exam_sheet_with_gemini
 
 router = APIRouter(prefix="/exams/{exam_id}/students/{student_id}/answers", tags=["sheets"])
 
@@ -121,6 +122,47 @@ async def extract_answers_from_image(
         return extraction
     except InputValidationError as error:
         raise HTTPException(status_code=400, detail=str(error))
+
+
+@router.post("/extract-with-ai", response_model=AnswerSheetExtractionResult)
+async def extract_answers_with_ai(
+    exam_id: str,
+    student_id: str,
+    exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+    image: UploadFile = File(...),
+) -> AnswerSheetExtractionResult:
+    """استخراج هوشمند پاسخ‌های برگه امتحانی (امتحان حضوری) با Gemini Vision."""
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+    if not student_repository.get_by_id(student_id):
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    questions = exam_repository.list_questions(exam_id)
+    if not questions:
+        raise HTTPException(
+            status_code=400, detail="این آزمون هیچ سؤالی برای استخراج پاسخ ندارد."
+        )
+
+    image_bytes = await image.read()
+    try:
+        validate_image_upload(
+            image_bytes, content_type=image.content_type, filename=image.filename
+        )
+    except InputValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    try:
+        return extract_exam_sheet_with_gemini(
+            image_bytes=image_bytes,
+            questions=questions,
+            mime_type=image.content_type,
+        )
+    except GeminiVisionError as error:
+        raise HTTPException(status_code=503, detail=str(error))
 
 
 @router.post("/extract-from-pdf", response_model=PDFExtractionResult)

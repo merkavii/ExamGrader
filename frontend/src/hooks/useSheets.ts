@@ -43,6 +43,12 @@ export function useExtractAnswersFromImage(examId: string, studentId: string) {
   });
 }
 
+export function useExtractAnswersWithAi(examId: string, studentId: string) {
+  return useMutation({
+    mutationFn: (imageFile: File) => sheetsApi.extractWithAi(examId, studentId, imageFile),
+  });
+}
+
 export function useExtractAnswersFromPdf(examId: string, studentId: string) {
   return useMutation({
     mutationFn: (pdfFile: File) => sheetsApi.extractFromPdf(examId, studentId, pdfFile),

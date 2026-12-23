@@ -100,6 +100,7 @@ export interface Exam {
   has_password: boolean;
   auto_grade_and_publish?: boolean;
   results_published?: boolean;
+  allow_student_photo_upload?: boolean;
   is_deleted: boolean;
 }
 
@@ -447,6 +448,7 @@ export interface UnlockedExam {
   started_at: string;
   expires_at?: string | null;
   already_submitted: boolean;
+  allow_student_photo_upload?: boolean;
   questions: SanitizedQuestion[];
   existing_answers: Record<string, AnswerContent>;
 }

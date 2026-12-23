@@ -2,7 +2,7 @@
 // *                          API: Student Portal
 // * ==============================================================================
 
-import { apiRequest } from "./client";
+import { apiRequest, apiUpload } from "./client";
 import type {
   StudentExamListItem,
   StudentExamResultDetail,
@@ -31,6 +31,16 @@ export const studentPortalApi = {
       method: "POST",
       body: payload,
     }),
+
+  extractAnswerPhoto: (examId: string, imageFile: File, questionId?: string) => {
+    const formData = new FormData();
+    formData.append("image", imageFile);
+    if (questionId) formData.append("question_id", questionId);
+    return apiUpload<{ text: string; confidence: number; question_id?: string | null }>(
+      `/student/exams/${examId}/extract-answer-photo`,
+      formData
+    );
+  },
 
   listHistory: () => apiRequest<StudentHistoryItem[]>("/student/history"),
 

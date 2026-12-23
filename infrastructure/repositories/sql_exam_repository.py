@@ -42,6 +42,7 @@ class SqlExamRepository:
             existing.ends_at = exam.ends_at
             existing.auto_grade_and_publish = exam.auto_grade_and_publish
             existing.results_published = exam.results_published
+            existing.allow_student_photo_upload = exam.allow_student_photo_upload
             if pwd_hash is not None:
                 existing.access_password_hash = pwd_hash
         else:
@@ -64,6 +65,7 @@ class SqlExamRepository:
         clear_password: bool = False,
         auto_grade_and_publish: bool | None = None,
         results_published: bool | None = None,
+        allow_student_photo_upload: bool | None = None,
     ) -> Exam | None:
         orm_exam = self._session.get(ExamORM, exam_id)
         if not orm_exam or orm_exam.is_deleted:
@@ -94,6 +96,8 @@ class SqlExamRepository:
             orm_exam.auto_grade_and_publish = auto_grade_and_publish
         if results_published is not None:
             orm_exam.results_published = results_published
+        if allow_student_photo_upload is not None:
+            orm_exam.allow_student_photo_upload = allow_student_photo_upload
         self._session.commit()
         return exam_from_orm(orm_exam)
 

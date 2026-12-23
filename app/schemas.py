@@ -50,6 +50,7 @@ class ExamCreateRequest(BaseModel):
     target_class_id: str | None = None
     access_password: str | None = None
     auto_grade_and_publish: bool = False
+    allow_student_photo_upload: bool = False
 
 
 class ExamUpdateRequest(BaseModel):
@@ -66,6 +67,7 @@ class ExamUpdateRequest(BaseModel):
     clear_password: bool = False
     auto_grade_and_publish: bool | None = None
     results_published: bool | None = None
+    allow_student_photo_upload: bool | None = None
 
 
 class ExamPublishRequest(BaseModel):
@@ -257,6 +259,7 @@ class UnlockedExamResponse(BaseModel):
     started_at: datetime
     expires_at: datetime | None = None
     already_submitted: bool = False
+    allow_student_photo_upload: bool = False
     questions: list[SanitizedQuestionResponse]
     existing_answers: dict[str, AnswerContent] = Field(default_factory=dict)
 
@@ -278,6 +281,12 @@ class StudentHistoryItem(BaseModel):
     percentage: float | None = None
     needs_review_count: int = 0
     results_published: bool = False
+
+
+class ExtractedAnswerPhotoResponse(BaseModel):
+    text: str
+    confidence: float
+    question_id: str | None = None
 
 
 class StudentQuestionResultItem(BaseModel):

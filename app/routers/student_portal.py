@@ -4,7 +4,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 
 from app.dependencies import (
     ConnectionRepositoryDep,
@@ -19,6 +19,7 @@ from app.dependencies import (
 )
 from app.schemas import (
     ExamUnlockRequest,
+    ExtractedAnswerPhotoResponse,
     SanitizedQuestionResponse,
     StudentExamListItem,
     StudentExamResultDetailResponse,
@@ -33,6 +34,8 @@ from domain.models.grading_result import GradeResult
 from domain.models.user import UserProfile
 from grading.aggregator import ScoreAggregator
 from input.manual.manual_input_handler import build_student_answer_from_manual_input
+from input.validation import InputValidationError, validate_image_upload
+from ocr.gemini_vision_client import GeminiVisionError, extract_single_answer_text
 
 router = APIRouter(prefix="/student", tags=["student-portal"])
 
@@ -252,8 +255,62 @@ def unlock_exam_by_link(
         started_at=started_utc,
         expires_at=expires_at,
         already_submitted=attempt.status == "submitted",
+        allow_student_photo_upload=exam.allow_student_photo_upload,
         questions=sanitized_questions,
         existing_answers=existing_answers,
+    )
+
+
+@router.post("/exams/{exam_id}/extract-answer-photo", response_model=ExtractedAnswerPhotoResponse)
+async def extract_student_answer_photo(
+    exam_id: str,
+    current_student: StudentUserDep,
+    exam_repository: ExamRepositoryDep,
+    connection_repository: ConnectionRepositoryDep,
+    class_repository: SchoolClassRepositoryDep,
+    image: UploadFile = File(...),
+    question_id: str | None = Form(default=None),
+) -> ExtractedAnswerPhotoResponse:
+    """استخراج متن دست‌نویس عکس پاسخ دانش‌آموز (فقط اگر معلم اجازه داده باشد)."""
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="آزمون یافت نشد.")
+    _ensure_student_can_access_exam(
+        exam, current_student.id, connection_repository, class_repository
+    )
+    if not exam.allow_student_photo_upload:
+        raise HTTPException(
+            status_code=403,
+            detail="معلم برای این آزمون امکان ارسال عکس پاسخ را فعال نکرده است.",
+        )
+
+    question_text: str | None = None
+    if question_id:
+        q = next((x for x in exam.questions if x.id == question_id), None)
+        if q:
+            question_text = q.question_text
+
+    image_bytes = await image.read()
+    try:
+        validate_image_upload(
+            image_bytes, content_type=image.content_type, filename=image.filename
+        )
+    except InputValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    try:
+        text, confidence = extract_single_answer_text(
+            image_bytes=image_bytes,
+            question_text=question_text,
+            mime_type=image.content_type,
+        )
+    except GeminiVisionError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+
+    return ExtractedAnswerPhotoResponse(
+        text=text,
+        confidence=confidence,
+        question_id=question_id,
     )
 
 

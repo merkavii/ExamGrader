@@ -38,6 +38,7 @@ export function ExamCreatePage() {
   const [targetClassId, setTargetClassId] = useState<string>("all");
   const [accessPassword, setAccessPassword] = useState("");
   const [autoGradeAndPublish, setAutoGradeAndPublish] = useState(false);
+  const [allowStudentPhotoUpload, setAllowStudentPhotoUpload] = useState(false);
 
   const createExam = useCreateExam();
   const { data: exam } = useExam(examId);
@@ -58,6 +59,7 @@ export function ExamCreatePage() {
         target_class_id: targetClassId !== "all" ? targetClassId : null,
         access_password: accessPassword.trim() ? accessPassword.trim() : null,
         auto_grade_and_publish: autoGradeAndPublish,
+        allow_student_photo_upload: allowStudentPhotoUpload,
       },
       {
         onSuccess: (created) => {
@@ -182,6 +184,29 @@ export function ExamCreatePage() {
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     اگر خاموش باشد، نتیجه تا زمانی که خودتان در صفحه آزمون «انتشار کارنامه» را بزنید به دانش‌آموز نمایش داده نمی‌شود.
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border bg-secondary/30 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={allowStudentPhotoUpload}
+                  onChange={(e) => setAllowStudentPhotoUpload(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-input"
+                />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-medium">اجازه ارسال عکس پاسخ دست‌نویس توسط دانش‌آموز</span>
+                    <span
+                      className="inline-flex cursor-help text-muted-foreground hover:text-foreground"
+                      title="اگر فعال باشد، دانش‌آموز روی سؤالات عددی، پاسخ کوتاه و تشریحی می‌تواند از جواب دست‌نویس خود عکس بفرستد تا با Gemini Vision به متن تبدیل شود."
+                    >
+                      <HelpCircle className="h-4 w-4" />
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    متن استخراج‌شده داخل کادر پاسخ قرار می‌گیرد و دانش‌آموز می‌تواند قبل از ارسال نهایی آن را بررسی و ویرایش کند.
                   </p>
                 </div>
               </label>

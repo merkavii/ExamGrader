@@ -19,10 +19,12 @@ import { ErrorState, LoadingState } from "@/components/common/StateViews";
 import { PageHeader } from "@/components/common/PageHeader";
 import { QuestionContentWithImage } from "@/components/common/QuestionImageBlock";
 import { useExam } from "@/hooks/useExams";
+import { useGradeSingleSheet } from "@/hooks/useGrading";
 import { useStudent } from "@/hooks/useStudents";
 import {
   useExtractAnswersFromImage,
   useExtractAnswersFromPdf,
+  useExtractAnswersWithAi,
   useStudentAnswers,
   useSubmitAnswers,
 } from "@/hooks/useSheets";
@@ -34,7 +36,9 @@ export function AnswerEntryPage() {
   const { data: student } = useStudent(studentId);
   const { data: existingAnswers } = useStudentAnswers(examId, studentId);
   const submitAnswers = useSubmitAnswers(examId!, studentId!);
+  const gradeSheet = useGradeSingleSheet(examId!, studentId!);
   const extractFromImage = useExtractAnswersFromImage(examId!, studentId!);
+  const extractWithAi = useExtractAnswersWithAi(examId!, studentId!);
   const extractFromPdf = useExtractAnswersFromPdf(examId!, studentId!);
   const navigate = useNavigate();
 
@@ -143,6 +147,23 @@ export function AnswerEntryPage() {
     });
   };
 
+  const handleAiImageSelected = (file: File) => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(URL.createObjectURL(file));
+
+    extractWithAi.mutate(file, {
+      onSuccess: (result) =>
+        applyExtractionResult(
+          result.extracted_answers,
+          result.image_quality_score,
+          result.quality_issues,
+          "image"
+        ),
+      onError: (err) =>
+        toast.error(err instanceof ApiError ? err.detail : "خطا در استخراج هوشمند دست‌خط"),
+    });
+  };
+
   const handlePdfSelected = (file: File) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
@@ -165,8 +186,7 @@ export function AnswerEntryPage() {
     });
   };
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
+  const submitAndOptionallyGrade = (autoGrade: boolean) => {
     submitAnswers.mutate(
       {
         source: activeSource,
@@ -184,12 +204,32 @@ export function AnswerEntryPage() {
       },
       {
         onSuccess: () => {
-          toast.success("پاسخ‌ها با موفقیت ثبت شد");
-          navigate(`/exams/${examId}`);
+          if (autoGrade) {
+            gradeSheet.mutate(undefined, {
+              onSuccess: () => {
+                toast.success("پاسخ‌ها ثبت و بلافاصله تصحیح شدند");
+                navigate(`/exams/${examId}/students/${studentId}/result`);
+              },
+              onError: (err) => {
+                toast.error(
+                  err instanceof ApiError ? err.detail : "پاسخ‌ها ثبت شد اما خطا در تصحیح رخ داد"
+                );
+                navigate(`/exams/${examId}`);
+              },
+            });
+          } else {
+            toast.success("پاسخ‌ها با موفقیت ثبت شد");
+            navigate(`/exams/${examId}`);
+          }
         },
         onError: (err) => toast.error(err instanceof ApiError ? err.detail : "خطا در ثبت پاسخ‌ها"),
       }
     );
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    submitAndOptionallyGrade(false);
   };
 
   return (
@@ -200,8 +240,10 @@ export function AnswerEntryPage() {
       />
 
       <SheetUploadSection
+        onAiImageSelected={handleAiImageSelected}
         onImageSelected={handleImageSelected}
         onPdfSelected={handlePdfSelected}
+        isAiPending={extractWithAi.isPending}
         isImagePending={extractFromImage.isPending}
         isPdfPending={extractFromPdf.isPending}
       />
@@ -248,9 +290,26 @@ export function AnswerEntryPage() {
             </Card>
           ))}
 
-          <Button type="submit" className="w-full" disabled={submitAnswers.isPending}>
-            {submitAnswers.isPending ? "در حال ثبت..." : "ثبت نهایی پاسخ‌ها"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              className="flex-1"
+              disabled={submitAnswers.isPending || gradeSheet.isPending}
+              onClick={() => submitAndOptionallyGrade(true)}
+            >
+              <Sparkles className="h-4 w-4" />
+              {submitAnswers.isPending || gradeSheet.isPending
+                ? "در حال ثبت و تصحیح..."
+                : "ثبت و تصحیح فوری"}
+            </Button>
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={submitAnswers.isPending || gradeSheet.isPending}
+            >
+              {submitAnswers.isPending ? "در حال ثبت..." : "فقط ثبت پاسخ‌ها"}
+            </Button>
+          </div>
         </form>
       </div>
     </div>
@@ -365,18 +424,30 @@ function QuestionAnswerInput({
 }
 
 function SheetUploadSection({
+  onAiImageSelected,
   onImageSelected,
   onPdfSelected,
+  isAiPending,
   isImagePending,
   isPdfPending,
 }: {
+  onAiImageSelected: (file: File) => void;
   onImageSelected: (file: File) => void;
   onPdfSelected: (file: File) => void;
+  isAiPending: boolean;
   isImagePending: boolean;
   isPdfPending: boolean;
 }) {
+  const aiInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
+  const busy = isAiPending || isImagePending || isPdfPending;
+
+  const handleAiChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) onAiImageSelected(file);
+    e.target.value = "";
+  };
 
   const handleImageChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -391,15 +462,25 @@ function SheetUploadSection({
   };
 
   return (
-    <Card className="border-dashed">
+    <Card className="border-primary/30 bg-primary/5">
       <CardContent className="flex flex-col items-center gap-3 p-5 text-center">
         <Sparkles className="h-6 w-6 text-primary" />
         <div>
-          <p className="text-sm font-medium">استخراج خودکار پاسخ از تصویر یا PDF برگه (اختیاری)</p>
+          <p className="text-sm font-semibold">
+            آپلود عکس برگه امتحانی (حضوری) و استخراج خودکار پاسخ‌ها
+          </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            پس از آپلود، فرم زیر با پاسخ‌های پیشنهادی پر می‌شود — پیش از ثبت نهایی حتماً بررسی و در صورت نیاز اصلاح کنید.
+            برای دست‌خط فارسی، گزینه <strong>استخراج هوشمند با AI</strong> دقت بسیار بالاتری دارد. پیش از ثبت نهایی، پاسخ‌ها را بررسی کنید.
           </p>
         </div>
+        <input
+          ref={aiInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={handleAiChange}
+        />
         <input
           ref={imageInputRef}
           type="file"
@@ -417,18 +498,26 @@ function SheetUploadSection({
         <div className="flex flex-wrap justify-center gap-2">
           <Button
             type="button"
+            onClick={() => aiInputRef.current?.click()}
+            disabled={busy}
+          >
+            <Sparkles className="h-4 w-4" />
+            {isAiPending ? "در حال خواندن دست‌خط با AI..." : "استخراج هوشمند دست‌خط با AI"}
+          </Button>
+          <Button
+            type="button"
             variant="outline"
             onClick={() => imageInputRef.current?.click()}
-            disabled={isImagePending || isPdfPending}
+            disabled={busy}
           >
             <ImagePlus className="h-4 w-4" />
-            {isImagePending ? "در حال پردازش تصویر..." : "آپلود تصویر (JPG/PNG)"}
+            {isImagePending ? "در حال پردازش OCR..." : "تصویر با Tesseract OCR"}
           </Button>
           <Button
             type="button"
             variant="outline"
             onClick={() => pdfInputRef.current?.click()}
-            disabled={isImagePending || isPdfPending}
+            disabled={busy}
           >
             <FileText className="h-4 w-4" />
             {isPdfPending ? "در حال پردازش PDF..." : "آپلود فایل PDF"}

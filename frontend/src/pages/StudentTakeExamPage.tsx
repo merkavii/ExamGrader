@@ -2,9 +2,9 @@
 // *                         StudentTakeExamPage
 // * ==============================================================================
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, Clock, Lock, Send } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, Clock, Loader2, Lock, Send } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -17,7 +17,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useSubmitStudentExam, useUnlockStudentExam } from "@/hooks/useStudentPortal";
+import {
+  useExtractStudentAnswerPhoto,
+  useSubmitStudentExam,
+  useUnlockStudentExam,
+} from "@/hooks/useStudentPortal";
 import type { AnswerContent, UnlockedExam } from "@/types/domain";
 
 function parseUtcDateMs(raw: string): number {
@@ -49,6 +53,8 @@ export function StudentTakeExamPage() {
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
 
   const submitExam = useSubmitStudentExam(unlocked?.exam_id ?? "");
+  const extractPhoto = useExtractStudentAnswerPhoto(unlocked?.exam_id ?? "");
+  const [extractingQid, setExtractingQid] = useState<string | null>(null);
 
   useEffect(() => {
     if (!shareToken) return;
@@ -424,6 +430,50 @@ export function StudentTakeExamPage() {
                     onChange={(e) => updateAnswer(q.id, { text: e.target.value })}
                   />
                 )}
+
+                {unlocked.allow_student_photo_upload &&
+                  !disabled &&
+                  (q.question_type === "essay" ||
+                    q.question_type === "short_answer" ||
+                    q.question_type === "numeric") && (
+                    <StudentPhotoAnswerButton
+                      isLoading={extractingQid === q.id}
+                      disabled={Boolean(extractingQid)}
+                      onFileSelected={(file) => {
+                        setExtractingQid(q.id);
+                        extractPhoto.mutate(
+                          { imageFile: file, questionId: q.id },
+                          {
+                            onSuccess: (res) => {
+                              if (q.question_type === "numeric") {
+                                const parsed = Number(res.text.replace(/[^\d.-]/g, ""));
+                                if (Number.isFinite(parsed) && res.text.trim() !== "") {
+                                  updateAnswer(q.id, {
+                                    numeric_value: parsed,
+                                    unit: q.unit ?? undefined,
+                                  });
+                                } else {
+                                  updateAnswer(q.id, { text: res.text });
+                                }
+                              } else {
+                                updateAnswer(q.id, { text: res.text });
+                              }
+                              toast.success(
+                                `متن از عکس خوانده شد (اطمینان ${Math.round(res.confidence)}٪) — پیش از ثبت نهایی بررسی کنید`
+                              );
+                            },
+                            onError: (err) =>
+                              toast.error(
+                                err instanceof ApiError
+                                  ? err.detail
+                                  : "خطا در خواندن عکس پاسخ"
+                              ),
+                            onSettled: () => setExtractingQid(null),
+                          }
+                        );
+                      }}
+                    />
+                  )}
               </CardContent>
             </Card>
           );
@@ -438,6 +488,49 @@ export function StudentTakeExamPage() {
           </div>
         )}
       </form>
+    </div>
+  );
+}
+
+function StudentPhotoAnswerButton({
+  onFileSelected,
+  isLoading,
+  disabled,
+}: {
+  onFileSelected: (file: File) => void;
+  isLoading: boolean;
+  disabled: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="flex items-center justify-end pt-1">
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFileSelected(f);
+          e.target.value = "";
+        }}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="h-8 gap-1.5 text-xs"
+        disabled={disabled}
+        onClick={() => inputRef.current?.click()}
+      >
+        {isLoading ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Camera className="h-3.5 w-3.5 text-primary" />
+        )}
+        {isLoading ? "در حال خواندن دست‌خط..." : "آپلود عکس دست‌نویس (خواندن با AI)"}
+      </Button>
     </div>
   );
 }

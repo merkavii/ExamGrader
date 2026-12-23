@@ -33,6 +33,15 @@ export const sheetsApi = {
     );
   },
 
+  extractWithAi: (examId: string, studentId: string, imageFile: File) => {
+    const formData = new FormData();
+    formData.append("image", imageFile);
+    return apiUpload<AnswerSheetExtractionResult>(
+      `/exams/${examId}/students/${studentId}/answers/extract-with-ai`,
+      formData
+    );
+  },
+
   extractFromPdf: (examId: string, studentId: string, pdfFile: File) => {
     const formData = new FormData();
     formData.append("pdf", pdfFile);

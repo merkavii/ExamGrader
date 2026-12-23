@@ -45,6 +45,7 @@ export interface ExamCreateRequest {
   target_class_id?: string | null;
   access_password?: string | null;
   auto_grade_and_publish?: boolean;
+  allow_student_photo_upload?: boolean;
 }
 
 export interface ExamUpdateRequest {
@@ -61,6 +62,7 @@ export interface ExamUpdateRequest {
   clear_password?: boolean;
   auto_grade_and_publish?: boolean | null;
   results_published?: boolean | null;
+  allow_student_photo_upload?: boolean | null;
 }
 
 export interface QuestionCreateRequest {

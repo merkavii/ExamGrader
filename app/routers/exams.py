@@ -69,6 +69,7 @@ def create_exam(
         has_password=bool(request.access_password and request.access_password.strip()),
         auto_grade_and_publish=request.auto_grade_and_publish,
         results_published=False,
+        allow_student_photo_upload=request.allow_student_photo_upload,
     )
     exam_repository.save(exam, access_password=request.access_password)
     return exam_repository.get_by_id(exam.id) or exam
@@ -135,6 +136,7 @@ def update_exam(
         clear_password=request.clear_password,
         auto_grade_and_publish=request.auto_grade_and_publish,
         results_published=request.results_published,
+        allow_student_photo_upload=request.allow_student_photo_upload,
     )
     assert updated is not None
     return updated

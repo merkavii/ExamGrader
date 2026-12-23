@@ -46,6 +46,13 @@ export function useSubmitStudentExam(examId: string) {
   });
 }
 
+export function useExtractStudentAnswerPhoto(examId: string) {
+  return useMutation({
+    mutationFn: ({ imageFile, questionId }: { imageFile: File; questionId?: string }) =>
+      studentPortalApi.extractAnswerPhoto(examId, imageFile, questionId),
+  });
+}
+
 export function useStudentHistory(enabled = true) {
   return useQuery({
     queryKey: ["student", "history"],

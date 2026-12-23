@@ -155,6 +155,7 @@ class Exam(BaseModel):
     has_password: bool = False
     auto_grade_and_publish: bool = False
     results_published: bool = False
+    allow_student_photo_upload: bool = False
     is_deleted: bool = False
 
     # ? زمان ساخت آزمون - برای مرتب‌سازی زمانی در تحلیل روند پیشرفت دانش‌آموز
