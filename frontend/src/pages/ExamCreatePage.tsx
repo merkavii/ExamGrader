@@ -33,6 +33,8 @@ export function ExamCreatePage() {
   const [examId, setExamId] = useState<string | undefined>(undefined);
   const [title, setTitle] = useState("");
   const [durationMinutes, setDurationMinutes] = useState("");
+  const [startsAt, setStartsAt] = useState("");
+  const [endsAt, setEndsAt] = useState("");
   const [targetClassId, setTargetClassId] = useState<string>("all");
   const [accessPassword, setAccessPassword] = useState("");
 
@@ -50,6 +52,8 @@ export function ExamCreatePage() {
           parsedDuration && Number.isFinite(parsedDuration) && parsedDuration > 0
             ? parsedDuration
             : null,
+        starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+        ends_at: endsAt ? new Date(endsAt).toISOString() : null,
         target_class_id: targetClassId !== "all" ? targetClassId : null,
         access_password: accessPassword.trim() ? accessPassword.trim() : null,
       },
@@ -113,6 +117,29 @@ export function ExamCreatePage() {
                     placeholder="خالی = بدون رمز"
                     value={accessPassword}
                     onChange={(e) => setAccessPassword(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="exam-starts-at">زمان شروع باز شدن (اختیاری)</Label>
+                  <Input
+                    id="exam-starts-at"
+                    type="datetime-local"
+                    dir="ltr"
+                    value={startsAt}
+                    onChange={(e) => setStartsAt(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="exam-ends-at">مهلت پایان شرکت (اختیاری)</Label>
+                  <Input
+                    id="exam-ends-at"
+                    type="datetime-local"
+                    dir="ltr"
+                    value={endsAt}
+                    onChange={(e) => setEndsAt(e.target.value)}
                   />
                 </div>
               </div>

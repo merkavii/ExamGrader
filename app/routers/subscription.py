@@ -1,0 +1,126 @@
+# * ==============================================================================
+# *                    Router: Teacher Subscription (DB-Backed)
+# * ==============================================================================
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, HTTPException
+
+from ai.model_registry import PLAN_LABEL_FA, is_unrestricted_user, normalize_plan
+from app.dependencies import TeacherOrLegacyDep, UserRepositoryDep
+from app.schemas import (
+    SubscriptionLimits,
+    SubscriptionSelectRequest,
+    SubscriptionStatusResponse,
+)
+from config.settings import get_settings
+
+router = APIRouter(prefix="/subscription", tags=["subscription"])
+
+PLAN_LIMITS: dict[str, SubscriptionLimits] = {
+    "free": SubscriptionLimits(
+        max_classes=2,
+        max_students=20,
+        max_active_exams=3,
+        monthly_ai_questions=5,
+    ),
+    "pro": SubscriptionLimits(
+        max_classes=10,
+        max_students=150,
+        max_active_exams=None,
+        monthly_ai_questions=150,
+    ),
+    "school": SubscriptionLimits(
+        max_classes=None,
+        max_students=None,
+        max_active_exams=None,
+        monthly_ai_questions=None,
+    ),
+}
+
+
+def current_usage_month() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m")
+
+
+def get_effective_plan_for_user(user) -> tuple[str, bool]:
+    settings = get_settings()
+    if user is None:
+        return "free", False
+    if is_unrestricted_user(user.username, settings):
+        return "school", True
+    plan = normalize_plan(getattr(user, "plan", "free"))
+    expires_at = getattr(user, "plan_expires_at", None)
+    if expires_at is not None:
+        exp_utc = expires_at if expires_at.tzinfo else expires_at.replace(tzinfo=timezone.utc)
+        if exp_utc < datetime.now(timezone.utc):
+            plan = "free"
+    return plan, False
+
+
+@router.get("/me", response_model=SubscriptionStatusResponse)
+def get_my_subscription(
+    current_teacher: TeacherOrLegacyDep,
+    user_repository: UserRepositoryDep,
+) -> SubscriptionStatusResponse:
+    month_key = current_usage_month()
+    if current_teacher is None:
+        return SubscriptionStatusResponse(
+            plan="free",
+            plan_label=PLAN_LABEL_FA["free"],
+            is_unrestricted=False,
+            expires_at=None,
+            usage_month=month_key,
+            ai_questions_used=0,
+            limits=PLAN_LIMITS["free"],
+        )
+
+    fresh = user_repository.get_by_id(current_teacher.id) or current_teacher
+    plan, unrestricted = get_effective_plan_for_user(fresh)
+    used = user_repository.get_ai_usage_for_month(fresh.id, month_key)
+    return SubscriptionStatusResponse(
+        plan=plan,
+        plan_label=PLAN_LABEL_FA[plan],  # type: ignore[index]
+        is_unrestricted=unrestricted,
+        expires_at=fresh.plan_expires_at,
+        usage_month=month_key,
+        ai_questions_used=used,
+        limits=PLAN_LIMITS[plan],
+    )
+
+
+@router.post("/select-plan", response_model=SubscriptionStatusResponse)
+def select_subscription_plan(
+    request: SubscriptionSelectRequest,
+    current_teacher: TeacherOrLegacyDep,
+    user_repository: UserRepositoryDep,
+) -> SubscriptionStatusResponse:
+    if current_teacher is None:
+        raise HTTPException(status_code=401, detail="برای تغییر پلن باید وارد حساب معلم شوید.")
+
+    now = datetime.now(timezone.utc)
+    expires_at: datetime | None = None
+    if request.plan != "free":
+        days = 365 if request.billing_cycle == "yearly" else 30
+        expires_at = now + timedelta(days=days)
+
+    updated = user_repository.update_plan(
+        user_id=current_teacher.id,
+        plan=request.plan,
+        expires_at=expires_at,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="حساب کاربری یافت نشد.")
+
+    plan, unrestricted = get_effective_plan_for_user(updated)
+    month_key = current_usage_month()
+    used = user_repository.get_ai_usage_for_month(updated.id, month_key)
+    return SubscriptionStatusResponse(
+        plan=plan,
+        plan_label=PLAN_LABEL_FA[plan],  # type: ignore[index]
+        is_unrestricted=unrestricted,
+        expires_at=updated.plan_expires_at,
+        usage_month=month_key,
+        ai_questions_used=used,
+        limits=PLAN_LIMITS[plan],
+    )

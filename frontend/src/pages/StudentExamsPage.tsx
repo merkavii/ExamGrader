@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Clock, Lock, Search, Users } from "lucide-react";
+import { ArrowLeft, CalendarClock, Clock, Lock, Search, Users } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { Badge } from "@/components/ui/badge";
@@ -113,6 +113,18 @@ export function StudentExamsPage() {
                       کلاس {exam.target_class_name}
                     </Badge>
                   )}
+                  {exam.schedule_status === "upcoming" && (
+                    <Badge variant="warning" className="gap-1">
+                      <CalendarClock className="h-3 w-3" />
+                      شروع: {exam.starts_at ? new Date(exam.starts_at).toLocaleString("fa-IR", { dateStyle: "short", timeStyle: "short" }) : "به‌زودی"}
+                    </Badge>
+                  )}
+                  {exam.schedule_status === "ended" && (
+                    <Badge variant="destructive" className="gap-1">
+                      <CalendarClock className="h-3 w-3" />
+                      مهلت پایان یافته
+                    </Badge>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between border-t pt-3">
@@ -130,6 +142,20 @@ export function StudentExamsPage() {
                       <Badge variant="secondary">ارسال‌شده (منتظر تصحیح)</Badge>
                       <Button size="sm" variant="ghost" asChild>
                         <Link to="/student/history">تاریخچه</Link>
+                      </Button>
+                    </>
+                  ) : exam.schedule_status === "upcoming" ? (
+                    <>
+                      <span className="text-xs text-warning">هنوز باز نشده</span>
+                      <Button size="sm" variant="secondary" disabled>
+                        شروع نشده
+                      </Button>
+                    </>
+                  ) : exam.schedule_status === "ended" ? (
+                    <>
+                      <span className="text-xs text-destructive">بسته‌شده</span>
+                      <Button size="sm" variant="secondary" disabled>
+                        پایان یافته
                       </Button>
                     </>
                   ) : (

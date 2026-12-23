@@ -12,6 +12,7 @@ import {
   GraduationCap,
   History,
   LayoutDashboard,
+  Library,
   Link2,
   ListChecks,
   School,
@@ -20,7 +21,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIncomingConnectionCount } from "@/hooks/useConnections";
-import { useServicesHealth } from "@/hooks/useDashboardStats";
+import { useDashboardStats, useServicesHealth } from "@/hooks/useDashboardStats";
 import { formatFaNumber } from "@/lib/formatNumber";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +30,7 @@ const TEACHER_NAV_ITEMS = [
   { to: "/classes", label: "کلاس‌ها", icon: School },
   { to: "/students", label: "دانش‌آموزان", icon: Users },
   { to: "/exams", label: "آزمون‌ها", icon: GraduationCap },
+  { to: "/question-bank", label: "بانک سؤال", icon: Library },
   { to: "/review-queue", label: "صف بازبینی", icon: ListChecks },
   { to: "/connections", label: "ارتباط با دانش‌آموزان", icon: Link2 },
   { to: "/subscription", label: "اشتراک و ارتقا", icon: Crown },
@@ -47,6 +49,8 @@ export function Sidebar() {
   const { user } = useAuth();
   const isTeacher = user?.role !== "student";
   const { data: health } = useServicesHealth();
+  const { data: summary } = useDashboardStats();
+  const reviewCount = isTeacher ? summary?.needs_review_count ?? 0 : 0;
   const incomingCount = useIncomingConnectionCount(user?.id);
   const navItems = isTeacher ? TEACHER_NAV_ITEMS : STUDENT_NAV_ITEMS;
 
@@ -88,6 +92,15 @@ export function Sidebar() {
                 aria-label={`${formatFaNumber(incomingCount)} درخواست جدید`}
               >
                 {incomingCount > 9 ? "+۹" : formatFaNumber(incomingCount)}
+              </span>
+            )}
+            {item.to === "/review-queue" && reviewCount > 0 && (
+              <span
+                className="mr-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning px-1.5 text-[10px] font-bold leading-none text-warning-foreground"
+                title={`${formatFaNumber(reviewCount)} پاسخ نیازمند بازبینی`}
+                aria-label={`${formatFaNumber(reviewCount)} پاسخ نیازمند بازبینی`}
+              >
+                {reviewCount > 99 ? "+۹۹" : formatFaNumber(reviewCount)}
               </span>
             )}
           </NavLink>

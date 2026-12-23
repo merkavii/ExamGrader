@@ -37,6 +37,23 @@ from input.manual.manual_input_handler import build_student_answer_from_manual_i
 router = APIRouter(prefix="/student", tags=["student-portal"])
 
 
+def _to_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _exam_schedule_status(exam: Exam, now: datetime | None = None) -> str:
+    current = now or datetime.now(timezone.utc)
+    start_utc = _to_utc(exam.starts_at)
+    end_utc = _to_utc(exam.ends_at)
+    if start_utc and current < start_utc:
+        return "upcoming"
+    if end_utc and current > end_utc:
+        return "ended"
+    return "open"
+
+
 def _ensure_student_can_access_exam(
     exam: Exam,
     student_id: str,
@@ -125,6 +142,9 @@ def list_available_exams(
                 target_class_id=exam.target_class_id,
                 target_class_name=school_class.name if school_class else None,
                 duration_minutes=exam.duration_minutes,
+                starts_at=exam.starts_at,
+                ends_at=exam.ends_at,
+                schedule_status=_exam_schedule_status(exam),
                 has_password=exam.has_password,
                 share_token=exam.share_token,
                 question_count=len(exam.questions),
@@ -162,6 +182,20 @@ def unlock_exam_by_link(
         exam.id, request.password
     ):
         raise HTTPException(status_code=403, detail="رمز آزمون اشتباه است.")
+
+    existing_attempt = exam_attempt_repository.get_by_exam_and_student(
+        exam.id, current_student.id
+    )
+    if not existing_attempt:
+        sched = _exam_schedule_status(exam)
+        if sched == "upcoming":
+            raise HTTPException(
+                status_code=403, detail="زمان شروع این آزمون هنوز فرا نرسیده است."
+            )
+        if sched == "ended":
+            raise HTTPException(
+                status_code=403, detail="مهلت شرکت در این آزمون به پایان رسیده است."
+            )
 
     attempt = exam_attempt_repository.get_or_start(exam.id, current_student.id)
     teacher = (
@@ -257,6 +291,12 @@ def submit_student_exam(
             raise HTTPException(
                 status_code=400, detail="زمان مجاز شرکت در این آزمون به پایان رسیده است."
             )
+
+    end_utc = _to_utc(exam.ends_at)
+    if end_utc is not None and datetime.now(timezone.utc) > (end_utc + timedelta(seconds=60)):
+        raise HTTPException(
+            status_code=400, detail="مهلت پایانی این آزمون به پایان رسیده است."
+        )
 
     valid_question_ids = {q.id for q in exam.questions}
     for item in request.answers:

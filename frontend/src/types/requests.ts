@@ -40,6 +40,8 @@ export interface ConnectionRequestBody {
 export interface ExamCreateRequest {
   title: string;
   duration_minutes?: number | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
   target_class_id?: string | null;
   access_password?: string | null;
 }
@@ -48,6 +50,10 @@ export interface ExamUpdateRequest {
   title?: string | null;
   duration_minutes?: number | null;
   clear_duration?: boolean;
+  starts_at?: string | null;
+  clear_starts_at?: boolean;
+  ends_at?: string | null;
+  clear_ends_at?: boolean;
   target_class_id?: string | null;
   clear_target_class?: boolean;
   access_password?: string | null;

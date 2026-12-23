@@ -22,6 +22,10 @@ class UserORM(Base):
     role: Mapped[str] = mapped_column(String, nullable=False)
     password_hash: Mapped[str] = mapped_column(String, nullable=False)
     bio: Mapped[str | None] = mapped_column(String, nullable=True)
+    plan: Mapped[str] = mapped_column(String, nullable=False, default="free")
+    plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ai_usage_month: Mapped[str | None] = mapped_column(String, nullable=True)
+    ai_questions_used_this_month: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
@@ -48,6 +52,8 @@ class ExamORM(Base):
     owner_teacher_id: Mapped[str | None] = mapped_column(String, nullable=True)
     target_class_id: Mapped[str | None] = mapped_column(String, nullable=True)
     duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     share_token: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
     access_password_hash: Mapped[str | None] = mapped_column(String, nullable=True)
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -184,4 +190,22 @@ class GradeHistoryORM(Base):
     graded_by: Mapped[str] = mapped_column(String, nullable=False)
     reasoning: Mapped[str] = mapped_column(String, nullable=False)
     changed_by: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class QuestionBankItemORM(Base):
+    __tablename__ = "question_bank_items"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    owner_teacher_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    question_text: Mapped[str] = mapped_column(String, nullable=False)
+    question_type: Mapped[str] = mapped_column(String, nullable=False)
+    correct_answer: Mapped[dict] = mapped_column(JSON, nullable=False)
+    max_score: Mapped[float] = mapped_column(nullable=False)
+    numeric_tolerance: Mapped[float | None] = mapped_column(nullable=True)
+    rubric: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    options: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    image: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    topic: Mapped[str | None] = mapped_column(String, nullable=True)
+    usage_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

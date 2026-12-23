@@ -5,6 +5,7 @@
 import secrets
 
 from domain.models.exam import CorrectAnswer, Exam, Question, QuestionImage
+from domain.models.question_bank import QuestionBankItem
 from domain.models.grading_result import ConfidenceScore, GradeHistoryEntry, GradeResult
 from domain.models.rubric import Rubric
 from domain.models.school_class import SchoolClass
@@ -16,6 +17,7 @@ from infrastructure.database.models import (
     ExamORM,
     GradeHistoryORM,
     GradeResultORM,
+    QuestionBankItemORM,
     QuestionORM,
     SchoolClassORM,
     StudentAnswerORM,
@@ -32,6 +34,10 @@ def user_from_orm(orm_user: UserORM) -> UserProfile:
         full_name=orm_user.full_name,
         role=orm_user.role,
         bio=orm_user.bio,
+        plan=getattr(orm_user, "plan", None) or "free",
+        plan_expires_at=getattr(orm_user, "plan_expires_at", None),
+        ai_usage_month=getattr(orm_user, "ai_usage_month", None),
+        ai_questions_used_this_month=int(getattr(orm_user, "ai_questions_used_this_month", 0) or 0),
         created_at=orm_user.created_at,
     )
 
@@ -98,6 +104,8 @@ def exam_to_orm(exam: Exam, access_password_hash: str | None = None) -> ExamORM:
         owner_teacher_id=exam.owner_teacher_id,
         target_class_id=exam.target_class_id,
         duration_minutes=exam.duration_minutes,
+        starts_at=exam.starts_at,
+        ends_at=exam.ends_at,
         share_token=exam.share_token,
         access_password_hash=access_password_hash,
         is_deleted=exam.is_deleted,
@@ -113,6 +121,8 @@ def exam_from_orm(orm_exam: ExamORM) -> Exam:
         owner_teacher_id=orm_exam.owner_teacher_id,
         target_class_id=orm_exam.target_class_id,
         duration_minutes=orm_exam.duration_minutes,
+        starts_at=getattr(orm_exam, "starts_at", None),
+        ends_at=getattr(orm_exam, "ends_at", None),
         share_token=orm_exam.share_token or secrets.token_urlsafe(8),
         has_password=bool(orm_exam.access_password_hash),
         is_deleted=bool(orm_exam.is_deleted),
@@ -262,4 +272,40 @@ def grade_history_from_orm(orm_entry: GradeHistoryORM) -> GradeHistoryEntry:
         reasoning=orm_entry.reasoning,
         changed_by=orm_entry.changed_by,
         created_at=orm_entry.created_at,
+    )
+
+
+def question_bank_to_orm(item: QuestionBankItem) -> QuestionBankItemORM:
+    return QuestionBankItemORM(
+        id=item.id,
+        owner_teacher_id=item.owner_teacher_id,
+        question_text=item.question_text,
+        question_type=item.question_type.value,
+        correct_answer=item.correct_answer.model_dump(exclude_none=True),
+        max_score=item.max_score,
+        numeric_tolerance=item.numeric_tolerance,
+        rubric=item.rubric.model_dump() if item.rubric else None,
+        options=item.options,
+        image=item.image.model_dump() if item.image else None,
+        topic=item.topic,
+        usage_count=item.usage_count,
+        created_at=item.created_at,
+    )
+
+
+def question_bank_from_orm(orm_item: QuestionBankItemORM) -> QuestionBankItem:
+    return QuestionBankItem(
+        id=orm_item.id,
+        owner_teacher_id=orm_item.owner_teacher_id,
+        question_text=orm_item.question_text,
+        question_type=orm_item.question_type,
+        correct_answer=CorrectAnswer(**orm_item.correct_answer),
+        max_score=orm_item.max_score,
+        numeric_tolerance=orm_item.numeric_tolerance,
+        rubric=Rubric(**orm_item.rubric) if orm_item.rubric else None,
+        options=orm_item.options,
+        image=QuestionImage(**orm_item.image) if orm_item.image else None,
+        topic=orm_item.topic,
+        usage_count=int(orm_item.usage_count or 0),
+        created_at=orm_item.created_at,
     )

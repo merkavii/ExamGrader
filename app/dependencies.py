@@ -23,6 +23,9 @@ from infrastructure.repositories.sql_exam_repository import SqlExamRepository
 from infrastructure.repositories.sql_grade_result_repository import (
     SqlGradeResultRepository,
 )
+from infrastructure.repositories.sql_question_bank_repository import (
+    SqlQuestionBankRepository,
+)
 from infrastructure.repositories.sql_school_class_repository import (
     SqlSchoolClassRepository,
 )
@@ -78,6 +81,10 @@ def get_exam_attempt_repository(session: DbSession) -> SqlExamAttemptRepository:
     return SqlExamAttemptRepository(session)
 
 
+def get_question_bank_repository(session: DbSession) -> SqlQuestionBankRepository:
+    return SqlQuestionBankRepository(session)
+
+
 ExamRepositoryDep = Annotated[SqlExamRepository, Depends(get_exam_repository)]
 StudentRepositoryDep = Annotated[SqlStudentRepository, Depends(get_student_repository)]
 StudentAnswerRepositoryDep = Annotated[
@@ -95,6 +102,9 @@ ConnectionRepositoryDep = Annotated[
 ]
 ExamAttemptRepositoryDep = Annotated[
     SqlExamAttemptRepository, Depends(get_exam_attempt_repository)
+]
+QuestionBankRepositoryDep = Annotated[
+    SqlQuestionBankRepository, Depends(get_question_bank_repository)
 ]
 
 

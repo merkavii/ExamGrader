@@ -17,6 +17,21 @@ def run_migrations(engine: Engine) -> None:
         return
 
     with engine.begin() as conn:
+        user_cols = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()
+        }
+        if "plan" not in user_cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN plan VARCHAR NOT NULL DEFAULT 'free'"))
+        if "plan_expires_at" not in user_cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN plan_expires_at DATETIME"))
+        if "ai_usage_month" not in user_cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN ai_usage_month VARCHAR"))
+        if "ai_questions_used_this_month" not in user_cols:
+            conn.execute(
+                text("ALTER TABLE users ADD COLUMN ai_questions_used_this_month INTEGER NOT NULL DEFAULT 0")
+            )
+
         exam_cols = {
             row[1]
             for row in conn.execute(text("PRAGMA table_info(exams)")).fetchall()
@@ -27,6 +42,10 @@ def run_migrations(engine: Engine) -> None:
             conn.execute(text("ALTER TABLE exams ADD COLUMN target_class_id VARCHAR"))
         if "duration_minutes" not in exam_cols:
             conn.execute(text("ALTER TABLE exams ADD COLUMN duration_minutes INTEGER"))
+        if "starts_at" not in exam_cols:
+            conn.execute(text("ALTER TABLE exams ADD COLUMN starts_at DATETIME"))
+        if "ends_at" not in exam_cols:
+            conn.execute(text("ALTER TABLE exams ADD COLUMN ends_at DATETIME"))
         if "share_token" not in exam_cols:
             conn.execute(text("ALTER TABLE exams ADD COLUMN share_token VARCHAR"))
         if "access_password_hash" not in exam_cols:

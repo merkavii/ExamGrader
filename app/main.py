@@ -18,10 +18,12 @@ from app.routers import (
     connections,
     exams,
     grading,
+    question_bank,
     review,
     sheets,
     student_portal,
     students,
+    subscription,
 )
 from config.settings import get_settings
 from infrastructure.database.session import init_db
@@ -56,6 +58,8 @@ app.include_router(grading.router)
 app.include_router(review.router)
 app.include_router(analytics.router)
 app.include_router(ai_assistant.router)
+app.include_router(subscription.router)
+app.include_router(question_bank.router)
 
 
 @app.get("/health")

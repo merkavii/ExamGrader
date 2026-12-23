@@ -177,6 +177,39 @@ class SqlUserRepository:
         orm_users = self._session.scalars(stmt.limit(limit)).all()
         return [user_from_orm(u) for u in orm_users]
 
+    def update_plan(
+        self,
+        user_id: str,
+        plan: str,
+        expires_at: datetime | None = None,
+    ) -> UserProfile | None:
+        orm_user = self._session.get(UserORM, user_id)
+        if not orm_user:
+            return None
+        orm_user.plan = plan
+        orm_user.plan_expires_at = expires_at
+        self._session.commit()
+        return user_from_orm(orm_user)
+
+    def get_ai_usage_for_month(self, user_id: str, month_key: str) -> int:
+        orm_user = self._session.get(UserORM, user_id)
+        if not orm_user:
+            return 0
+        if orm_user.ai_usage_month != month_key:
+            return 0
+        return int(orm_user.ai_questions_used_this_month or 0)
+
+    def increment_ai_usage(self, user_id: str, month_key: str, count: int = 1) -> int:
+        orm_user = self._session.get(UserORM, user_id)
+        if not orm_user:
+            return 0
+        if orm_user.ai_usage_month != month_key:
+            orm_user.ai_usage_month = month_key
+            orm_user.ai_questions_used_this_month = 0
+        orm_user.ai_questions_used_this_month = int(orm_user.ai_questions_used_this_month or 0) + max(0, count)
+        self._session.commit()
+        return orm_user.ai_questions_used_this_month
+
     def claim_legacy_teacher_records(self, teacher_id: str) -> None:
         """
         اگر فقط یک معلم در سیستم ثبت شده باشد، آزمون‌ها و کلاس‌های قدیمی بدون مالک

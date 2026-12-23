@@ -38,6 +38,8 @@ class SqlExamRepository:
             existing.title = exam.title
             existing.target_class_id = exam.target_class_id
             existing.duration_minutes = exam.duration_minutes
+            existing.starts_at = exam.starts_at
+            existing.ends_at = exam.ends_at
             if pwd_hash is not None:
                 existing.access_password_hash = pwd_hash
         else:
@@ -50,6 +52,10 @@ class SqlExamRepository:
         title: str | None = None,
         duration_minutes: int | None = None,
         clear_duration: bool = False,
+        starts_at=None,
+        clear_starts_at: bool = False,
+        ends_at=None,
+        clear_ends_at: bool = False,
         target_class_id: str | None = None,
         clear_target_class: bool = False,
         access_password: str | None = None,
@@ -64,6 +70,14 @@ class SqlExamRepository:
             orm_exam.duration_minutes = None
         elif duration_minutes is not None:
             orm_exam.duration_minutes = duration_minutes
+        if clear_starts_at:
+            orm_exam.starts_at = None
+        elif starts_at is not None:
+            orm_exam.starts_at = starts_at
+        if clear_ends_at:
+            orm_exam.ends_at = None
+        elif ends_at is not None:
+            orm_exam.ends_at = ends_at
         if clear_target_class:
             orm_exam.target_class_id = None
         elif target_class_id is not None:

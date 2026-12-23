@@ -45,6 +45,8 @@ class ConnectionRequestBody(BaseModel):
 class ExamCreateRequest(BaseModel):
     title: str = Field(min_length=1)
     duration_minutes: int | None = Field(default=None, ge=1, le=600)
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
     target_class_id: str | None = None
     access_password: str | None = None
 
@@ -53,6 +55,10 @@ class ExamUpdateRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1)
     duration_minutes: int | None = Field(default=None, ge=1, le=600)
     clear_duration: bool = False
+    starts_at: datetime | None = None
+    clear_starts_at: bool = False
+    ends_at: datetime | None = None
+    clear_ends_at: bool = False
     target_class_id: str | None = None
     clear_target_class: bool = False
     access_password: str | None = None
@@ -219,6 +225,9 @@ class StudentExamListItem(BaseModel):
     target_class_id: str | None = None
     target_class_name: str | None = None
     duration_minutes: int | None = None
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    schedule_status: str = "open"  # open | upcoming | ended
     has_password: bool = False
     share_token: str
     question_count: int
@@ -322,3 +331,43 @@ class AIGenerateExamRequest(BaseModel):
     question_counts: dict[QuestionType, int]
     model_id: str | None = None
     plan: str | None = None
+
+
+# * ----------------------- Subscription Schemas -----------------------
+
+
+class SubscriptionSelectRequest(BaseModel):
+    plan: str = Field(pattern="^(free|pro|school)$")
+    billing_cycle: str = Field(default="monthly", pattern="^(monthly|yearly)$")
+
+
+class SubscriptionLimits(BaseModel):
+    max_classes: int | None = None  # None = unlimited
+    max_students: int | None = None
+    max_active_exams: int | None = None
+    monthly_ai_questions: int | None = None
+
+
+class SubscriptionStatusResponse(BaseModel):
+    plan: str
+    plan_label: str
+    is_unrestricted: bool
+    expires_at: datetime | None = None
+    usage_month: str
+    ai_questions_used: int
+    limits: SubscriptionLimits
+
+
+# * ----------------------- Question Bank Schemas -----------------------
+
+
+class QuestionBankCreateRequest(BaseModel):
+    question_text: str = Field(min_length=1)
+    question_type: QuestionType
+    correct_answer: CorrectAnswer
+    max_score: float = Field(gt=0)
+    numeric_tolerance: float | None = Field(default=None, ge=0)
+    rubric: Rubric | None = None
+    options: list[str] | None = None
+    image: QuestionImage | None = None
+    topic: str | None = None

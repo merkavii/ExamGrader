@@ -4,7 +4,16 @@
 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, BookOpenCheck, CheckCircle2, Clock, History, Link2, Users } from "lucide-react";
+import { ArrowLeft, BookOpenCheck, CheckCircle2, Clock, History, Link2, TrendingUp, Users } from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState, LoadingState } from "@/components/common/StateViews";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +22,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
 import { useStudentExams, useStudentHistory, useStudentTeachers } from "@/hooks/useStudentPortal";
+import { formatFaNumber } from "@/lib/formatNumber";
 
 function extractShareToken(raw: string): string {
   const trimmed = raw.trim();
@@ -36,7 +46,14 @@ export function StudentDashboardPage() {
   if (!user) return null;
 
   const submittedCount = (history ?? []).filter((h) => h.attempt_status === "submitted").length;
-  const gradedCount = (history ?? []).filter((h) => h.is_graded).length;
+  const gradedHistory = (history ?? []).filter((h) => h.is_graded && h.percentage !== null && h.percentage !== undefined);
+  const gradedCount = gradedHistory.length;
+  const chartData = [...gradedHistory]
+    .reverse()
+    .map((h) => ({
+      name: h.exam_title.length > 14 ? `${h.exam_title.slice(0, 14)}…` : h.exam_title,
+      percentage: Math.round(h.percentage ?? 0),
+    }));
 
   function handleOpenLink(e: React.FormEvent) {
     e.preventDefault();
@@ -98,6 +115,55 @@ export function StudentDashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <TrendingUp className="h-4 w-4 text-primary" />
+            نمودار پیشرفت شما
+          </CardTitle>
+          <CardDescription>روند درصد نمرات شما در آزمون‌های تصحیح‌شده</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {chartData.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              پس از تصحیح حداقل یک آزمون، نمودار پیشرفت شما اینجا نمایش داده می‌شود.
+            </p>
+          ) : (
+            <div className="h-56 w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="studentProgressGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#A1A1AA" }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#A1A1AA" }} unit="%" />
+                  <Tooltip
+                    formatter={(val: number) => [`${formatFaNumber(val)}٪`, "درصد"]}
+                    contentStyle={{
+                      backgroundColor: "#121215",
+                      borderColor: "#27272A",
+                      borderRadius: "8px",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="percentage"
+                    stroke="#10B981"
+                    strokeWidth={2.5}
+                    fill="url(#studentProgressGrad)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

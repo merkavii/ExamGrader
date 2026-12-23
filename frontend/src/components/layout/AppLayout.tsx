@@ -8,6 +8,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIncomingConnectionCount } from "@/hooks/useConnections";
+import { useDashboardStats } from "@/hooks/useDashboardStats";
 import { cn } from "@/lib/utils";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
@@ -17,6 +18,7 @@ const TEACHER_MOBILE_LINKS = [
   { to: "/classes", label: "کلاس‌ها" },
   { to: "/students", label: "دانش‌آموزان" },
   { to: "/exams", label: "آزمون‌ها" },
+  { to: "/question-bank", label: "بانک سؤال" },
   { to: "/review-queue", label: "بازبینی" },
   { to: "/connections", label: "ارتباطات" },
   { to: "/subscription", label: "اشتراک" },
@@ -33,7 +35,10 @@ const STUDENT_MOBILE_LINKS = [
 
 export function AppLayout() {
   const { user } = useAuth();
+  const isTeacher = user?.role !== "student";
   const incomingCount = useIncomingConnectionCount(user?.id);
+  const { data: summary } = useDashboardStats();
+  const reviewCount = isTeacher ? summary?.needs_review_count ?? 0 : 0;
   const mobileLinks = user?.role === "student" ? STUDENT_MOBILE_LINKS : TEACHER_MOBILE_LINKS;
 
   return (
@@ -61,6 +66,12 @@ export function AppLayout() {
                 <span
                   className="absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-card"
                   aria-label="درخواست جدید"
+                />
+              )}
+              {item.to === "/review-queue" && reviewCount > 0 && (
+                <span
+                  className="absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-warning ring-2 ring-card"
+                  aria-label="نیازمند بازبینی"
                 />
               )}
             </NavLink>

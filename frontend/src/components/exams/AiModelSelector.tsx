@@ -20,6 +20,8 @@ import {
   useAiModels,
   useRefreshAiModels,
 } from "@/hooks/useAiAssistant";
+import { useSubscription } from "@/hooks/useSubscription";
+import { formatFaNumber } from "@/lib/formatNumber";
 import { cn } from "@/lib/utils";
 
 const PLAN_LABELS: Record<AIPlanTier, string> = {
@@ -99,7 +101,8 @@ export function AiModelSelector({
   compact = false,
 }: AiModelSelectorProps) {
   const { user } = useAuth();
-  const plan = getSavedTeacherPlan(user?.id);
+  const { data: subStatus } = useSubscription(Boolean(user));
+  const plan = subStatus?.plan ?? getSavedTeacherPlan(user?.id);
   const { data, isLoading, isError } = useAiModels(plan, true);
   const refreshModels = useRefreshAiModels(plan);
 
@@ -136,6 +139,12 @@ export function AiModelSelector({
               پلن {PLAN_LABELS[data.effective_plan]}
             </Badge>
           ) : null}
+          {subStatus && !subStatus.is_unrestricted && subStatus.limits.monthly_ai_questions !== null && (
+            <span className="text-[10px] text-muted-foreground">
+              ({formatFaNumber(subStatus.ai_questions_used)} /{" "}
+              {formatFaNumber(subStatus.limits.monthly_ai_questions)})
+            </span>
+          )}
         </div>
 
         <button

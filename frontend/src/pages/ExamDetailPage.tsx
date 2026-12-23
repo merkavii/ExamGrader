@@ -7,6 +7,8 @@ import type { ChangeEvent, FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
+  BookmarkPlus,
+  CalendarClock,
   ChevronDown,
   Clock,
   Copy,
@@ -16,6 +18,7 @@ import {
   FileSpreadsheet,
   FileText,
   ImageIcon,
+  Library,
   Lock,
   MoreVertical,
   Pencil,
@@ -51,6 +54,11 @@ import {
   questionTypeLabel,
 } from "@/components/common/StatusBadges";
 import { useClasses } from "@/hooks/useClasses";
+import {
+  useAddBankItemToExam,
+  useQuestionBank,
+  useSaveToQuestionBank,
+} from "@/hooks/useQuestionBank";
 import {
   useDeleteExam,
   useDeleteQuestion,
@@ -175,6 +183,18 @@ export function ExamDetailPage() {
               زمان: {formatFaNumber(exam.duration_minutes)} دقیقه
             </Badge>
           )}
+          {exam.starts_at && (
+            <Badge variant="outline" className="gap-1">
+              <CalendarClock className="h-3.5 w-3.5" />
+              شروع: {new Date(exam.starts_at).toLocaleString("fa-IR", { dateStyle: "short", timeStyle: "short" })}
+            </Badge>
+          )}
+          {exam.ends_at && (
+            <Badge variant="outline" className="gap-1">
+              <CalendarClock className="h-3.5 w-3.5" />
+              پایان: {new Date(exam.ends_at).toLocaleString("fa-IR", { dateStyle: "short", timeStyle: "short" })}
+            </Badge>
+          )}
           {exam.has_password ? (
             <Badge variant="outline" className="gap-1">
               <Lock className="h-3.5 w-3.5" />
@@ -227,6 +247,14 @@ export function ExamDetailPage() {
   );
 }
 
+function toDatetimeLocalValue(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function ExamSettingsDialog({ exam }: { exam: Exam }) {
   const { data: classes } = useClasses();
   const updateExam = useUpdateExam(exam.id);
@@ -235,6 +263,8 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
   const [durationMinutes, setDurationMinutes] = useState(
     exam.duration_minutes ? String(exam.duration_minutes) : ""
   );
+  const [startsAt, setStartsAt] = useState(toDatetimeLocalValue(exam.starts_at));
+  const [endsAt, setEndsAt] = useState(toDatetimeLocalValue(exam.ends_at));
   const [targetClassId, setTargetClassId] = useState(exam.target_class_id ?? "all");
   const [accessPassword, setAccessPassword] = useState("");
   const [clearPassword, setClearPassword] = useState(false);
@@ -244,6 +274,8 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
     if (next) {
       setTitle(exam.title);
       setDurationMinutes(exam.duration_minutes ? String(exam.duration_minutes) : "");
+      setStartsAt(toDatetimeLocalValue(exam.starts_at));
+      setEndsAt(toDatetimeLocalValue(exam.ends_at));
       setTargetClassId(exam.target_class_id ?? "all");
       setAccessPassword("");
       setClearPassword(false);
@@ -258,6 +290,10 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
         title: title.trim() || undefined,
         duration_minutes: parsedDur && Number.isFinite(parsedDur) ? parsedDur : null,
         clear_duration: !durationMinutes.trim(),
+        starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+        clear_starts_at: !startsAt,
+        ends_at: endsAt ? new Date(endsAt).toISOString() : null,
+        clear_ends_at: !endsAt,
         target_class_id: targetClassId !== "all" ? targetClassId : null,
         clear_target_class: targetClassId === "all",
         access_password: accessPassword.trim() ? accessPassword.trim() : null,
@@ -299,6 +335,26 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
               value={durationMinutes}
               onChange={(e) => setDurationMinutes(e.target.value)}
             />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>شروع باز شدن (اختیاری)</Label>
+              <Input
+                type="datetime-local"
+                dir="ltr"
+                value={startsAt}
+                onChange={(e) => setStartsAt(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>مهلت پایان (اختیاری)</Label>
+              <Input
+                type="datetime-local"
+                dir="ltr"
+                value={endsAt}
+                onChange={(e) => setEndsAt(e.target.value)}
+              />
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label>محدودیت کلاس</Label>
@@ -352,6 +408,7 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
 
 function QuestionsTab({ examId, questions }: { examId: string; questions: Question[] }) {
   const deleteQuestion = useDeleteQuestion(examId);
+  const saveToBank = useSaveToQuestionBank();
 
   function handleDeleteQuestion(questionId: string) {
     if (!window.confirm("آیا از حذف این سؤال مطمئن هستید؟")) return;
@@ -361,9 +418,31 @@ function QuestionsTab({ examId, questions }: { examId: string; questions: Questi
     });
   }
 
+  function handleSaveToBank(question: Question) {
+    saveToBank.mutate(
+      {
+        question_text: question.question_text,
+        question_type: question.question_type,
+        correct_answer: question.correct_answer,
+        max_score: question.max_score,
+        numeric_tolerance: question.numeric_tolerance ?? null,
+        rubric: question.rubric ?? null,
+        options: question.options ?? null,
+        image: question.image ?? null,
+        topic: question.topic ?? null,
+      },
+      {
+        onSuccess: () => toast.success("سؤال در بانک سؤال ذخیره شد"),
+        onError: (err) =>
+          toast.error(err instanceof ApiError ? err.detail : "خطا در ذخیره سؤال در بانک"),
+      }
+    );
+  }
+
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <PickFromBankDialog examId={examId} />
         <QuestionFormDialog
           examId={examId}
           trigger={
@@ -398,6 +477,17 @@ function QuestionsTab({ examId, questions }: { examId: string; questions: Questi
                 <Badge variant="secondary">{question.max_score} نمره</Badge>
                 {question.topic && <Badge variant="success">{question.topic}</Badge>}
                 <div className="flex flex-wrap items-center justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-muted-foreground hover:text-primary"
+                    onClick={() => handleSaveToBank(question)}
+                    disabled={saveToBank.isPending}
+                    title="ذخیره برای استفاده مجدد در آزمون‌های دیگر"
+                  >
+                    <BookmarkPlus className="h-3.5 w-3.5" />
+                    ذخیره در بانک
+                  </Button>
                   <QuestionImageDialog examId={examId} question={question} />
                   <QuestionFormDialog
                     examId={examId}
@@ -426,6 +516,78 @@ function QuestionsTab({ examId, questions }: { examId: string; questions: Questi
         ))
       )}
     </div>
+  );
+}
+
+function PickFromBankDialog({ examId }: { examId: string }) {
+  const [open, setOpen] = useState(false);
+  const { data: bankItems, isLoading } = useQuestionBank();
+  const addFromBank = useAddBankItemToExam();
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" className="gap-1.5">
+          <Library className="h-4 w-4" />
+          افزودن از بانک سؤال
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[80vh] max-w-xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>انتخاب سؤال از بانک سؤال</DialogTitle>
+        </DialogHeader>
+        {isLoading && <LoadingState label="در حال بارگذاری بانک سؤال..." />}
+        {!isLoading && (!bankItems || bankItems.length === 0) && (
+          <EmptyState
+            title="بانک سؤال خالی است"
+            description="ابتدا چند سؤال را با دکمه «ذخیره در بانک» ذخیره کنید."
+          />
+        )}
+        <div className="space-y-2 py-2">
+          {bankItems?.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"
+            >
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="line-clamp-2 font-medium">{item.question_text}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <Badge variant="outline" className="text-[10px]">
+                    {questionTypeLabel(item.question_type)}
+                  </Badge>
+                  <Badge variant="secondary" className="text-[10px]">
+                    {formatFaNumber(item.max_score)} نمره
+                  </Badge>
+                  {item.topic && (
+                    <Badge variant="secondary" className="text-[10px]">
+                      {item.topic}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <Button
+                size="sm"
+                className="shrink-0"
+                disabled={addFromBank.isPending}
+                onClick={() => {
+                  addFromBank.mutate(
+                    { itemId: item.id, examId },
+                    {
+                      onSuccess: () => toast.success("سؤال به آزمون اضافه شد"),
+                      onError: (err) =>
+                        toast.error(err instanceof ApiError ? err.detail : "خطا در افزودن سؤال"),
+                    }
+                  );
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                افزودن
+              </Button>
+            </div>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

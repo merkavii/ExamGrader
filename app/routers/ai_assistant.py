@@ -24,7 +24,17 @@ from ai.source_text_extractor import (
     extract_text_from_image_source,
     extract_text_from_pdf_source,
 )
-from app.dependencies import AIExamAssistantDep, OCRClientDep, TeacherOrLegacyDep
+from app.dependencies import (
+    AIExamAssistantDep,
+    OCRClientDep,
+    TeacherOrLegacyDep,
+    UserRepositoryDep,
+)
+from app.routers.subscription import (
+    PLAN_LIMITS,
+    current_usage_month,
+    get_effective_plan_for_user,
+)
 from app.schemas import (
     AIGenerateExamRequest,
     AIGenerateQuestionRequest,
@@ -69,17 +79,47 @@ def _select_assistant(
     return AIExamAssistant(llm_client=client)
 
 
+def _resolve_plan_and_check_quota(
+    current_teacher,
+    user_repository: UserRepositoryDep,
+    requested_plan: str | None,
+    question_count: int = 1,
+) -> tuple[str, bool, str | None]:
+    if current_teacher is None:
+        return requested_plan or "free", False, None
+    fresh = user_repository.get_by_id(current_teacher.id) or current_teacher
+    plan, unrestricted = get_effective_plan_for_user(fresh)
+    if not unrestricted:
+        limit = PLAN_LIMITS[plan].monthly_ai_questions
+        if limit is not None:
+            month_key = current_usage_month()
+            used = user_repository.get_ai_usage_for_month(fresh.id, month_key)
+            if used + question_count > limit:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"سهمیه ماهانه هوش مصنوعی پلن شما ({limit} سؤال) به پایان رسیده است. لطفاً اشتراک خود را ارتقا دهید.",
+                )
+    return plan, unrestricted, fresh.id
+
+
 @router.get("/models", response_model=AIModelsResponse)
 def list_ai_models(
     current_teacher: TeacherOrLegacyDep,
+    user_repository: UserRepositoryDep,
     plan: str | None = Query(default=None),
     refresh: bool = Query(default=False),
 ) -> AIModelsResponse:
-    username = current_teacher.username if current_teacher is not None else None
+    if current_teacher is not None:
+        fresh = user_repository.get_by_id(current_teacher.id) or current_teacher
+        effective_plan, _ = get_effective_plan_for_user(fresh)
+        username = fresh.username
+    else:
+        effective_plan = plan
+        username = None
     return list_available_models(
         settings=get_settings(),
         username=username,
-        requested_plan=plan,
+        requested_plan=effective_plan,
         refresh=refresh,
     )
 
@@ -118,11 +158,15 @@ def generate_question(
     request: AIGenerateQuestionRequest,
     assistant: AIExamAssistantDep,
     current_teacher: TeacherOrLegacyDep,
+    user_repository: UserRepositoryDep,
 ) -> AIQuestionDraft:
     username = current_teacher.username if current_teacher is not None else None
-    selected = _select_assistant(assistant, request.model_id, request.plan, username)
+    plan, _, user_id = _resolve_plan_and_check_quota(
+        current_teacher, user_repository, request.plan, question_count=1
+    )
+    selected = _select_assistant(assistant, request.model_id, plan, username)
     try:
-        return selected.generate_question(
+        draft = selected.generate_question(
             question_type=request.question_type,
             topic=request.topic,
             source_text=request.source_text,
@@ -132,6 +176,9 @@ def generate_question(
         )
     except AIAssistantError as error:
         raise _handle_ai_error(error)
+    if user_id:
+        user_repository.increment_ai_usage(user_id, current_usage_month(), count=1)
+    return draft
 
 
 @router.post("/improve-question", response_model=AIQuestionImprovement)
@@ -139,11 +186,15 @@ def improve_question(
     request: AIImproveQuestionRequest,
     assistant: AIExamAssistantDep,
     current_teacher: TeacherOrLegacyDep,
+    user_repository: UserRepositoryDep,
 ) -> AIQuestionImprovement:
     username = current_teacher.username if current_teacher is not None else None
-    selected = _select_assistant(assistant, request.model_id, request.plan, username)
+    plan, _, user_id = _resolve_plan_and_check_quota(
+        current_teacher, user_repository, request.plan, question_count=1
+    )
+    selected = _select_assistant(assistant, request.model_id, plan, username)
     try:
-        return selected.improve_question(
+        res = selected.improve_question(
             question_text=request.question_text,
             question_type=request.question_type,
             correct_answer=request.correct_answer,
@@ -156,6 +207,9 @@ def improve_question(
         )
     except AIAssistantError as error:
         raise _handle_ai_error(error)
+    if user_id:
+        user_repository.increment_ai_usage(user_id, current_usage_month(), count=1)
+    return res
 
 
 @router.post("/generate-exam", response_model=AIExamDraft)
@@ -163,11 +217,16 @@ def generate_exam(
     request: AIGenerateExamRequest,
     assistant: AIExamAssistantDep,
     current_teacher: TeacherOrLegacyDep,
+    user_repository: UserRepositoryDep,
 ) -> AIExamDraft:
     username = current_teacher.username if current_teacher is not None else None
-    selected = _select_assistant(assistant, request.model_id, request.plan, username)
+    requested_count = max(1, sum(max(0, c) for c in request.question_counts.values()))
+    plan, _, user_id = _resolve_plan_and_check_quota(
+        current_teacher, user_repository, request.plan, question_count=requested_count
+    )
+    selected = _select_assistant(assistant, request.model_id, plan, username)
     try:
-        return selected.generate_exam(
+        draft = selected.generate_exam(
             question_counts=request.question_counts,
             title=request.title,
             topic=request.topic,
@@ -177,3 +236,8 @@ def generate_exam(
         )
     except AIAssistantError as error:
         raise _handle_ai_error(error)
+    if user_id:
+        user_repository.increment_ai_usage(
+            user_id, current_usage_month(), count=max(1, len(draft.questions))
+        )
+    return draft

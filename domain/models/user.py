@@ -50,6 +50,10 @@ class UserProfile(BaseModel):
     full_name: str = Field(min_length=1)
     role: UserRole
     bio: str | None = None
+    plan: str = "free"  # "free" | "pro" | "school"
+    plan_expires_at: datetime | None = None
+    ai_usage_month: str | None = None
+    ai_questions_used_this_month: int = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     @field_validator("username")

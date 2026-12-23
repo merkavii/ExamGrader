@@ -3,6 +3,7 @@
 # * ==============================================================================
 
 import json
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -38,6 +39,33 @@ _DEFAULT_SCORE_BY_TYPE: dict[QuestionType, float] = {
     QuestionType.SHORT_ANSWER: 2.5,
     QuestionType.ESSAY: 4.0,
 }
+
+# ? تشخیص حروف ناخواسته غیرفارسی (سیریلیک، چینی، ژاپنی، کره‌ای) که برخی مدل‌های کوچک تولید می‌کنند
+_STRAY_SCRIPT_RE = re.compile(
+    r"[\u0400-\u04FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]"
+)
+
+
+def _has_stray_script(text: str | None) -> bool:
+    return bool(text and _STRAY_SCRIPT_RE.search(text))
+
+
+def _check_draft_stray_scripts(draft: "AIQuestionDraft") -> None:
+    chunks: list[str] = [draft.question_text]
+    if draft.options:
+        chunks.extend(draft.options)
+    if draft.correct_answer.text:
+        chunks.append(draft.correct_answer.text)
+    if draft.correct_answer.essay_reference:
+        chunks.append(draft.correct_answer.essay_reference)
+    if draft.correct_answer.selected_option:
+        chunks.append(draft.correct_answer.selected_option)
+    if draft.rubric:
+        chunks.extend(c.description for c in draft.rubric.criteria)
+    if any(_has_stray_script(chunk) for chunk in chunks):
+        msg = "در خروجی این سؤال حروف غیرفارسی (مثل چینی یا سیریلیک) دیده شد؛ لطفاً قبل از ذخیره بازبینی یا با مدل قوی‌تر بازتولید کنید."
+        if msg not in draft.warnings:
+            draft.warnings.append(msg)
 
 _SUPPORTED_TYPES = {
     QuestionType.MULTIPLE_CHOICE,
@@ -238,7 +266,7 @@ def _normalize_question_draft(
         rubric = Rubric(criteria=criteria)
         correct_answer = CorrectAnswer(essay_reference=essay_ref)
 
-    return AIQuestionDraft(
+    draft = AIQuestionDraft(
         question_text=question_text,
         question_type=q_type,
         correct_answer=correct_answer,
@@ -249,6 +277,8 @@ def _normalize_question_draft(
         topic=topic,
         warnings=warnings,
     )
+    _check_draft_stray_scripts(draft)
+    return draft
 
 
 def _format_schema_example(question_type: QuestionType, max_score: float) -> str:
@@ -374,6 +404,7 @@ class AIExamAssistant:
             f"{topic_line}{grade_line}{source_block}\n"
             "قوانین:\n"
             "- زبان متن سؤال، گزینه‌ها، پاسخ مرجع و Rubric باید فارسی روان و بدون غلط باشد.\n"
+            "- اکیداً از حروف چینی، ژاپنی، کره‌ای یا روسی/سیریلیک استفاده نکن؛ فقط حروف فارسی و در صورت نیاز علمی کلمات/نمادهای انگلیسی مجاز است.\n"
             "- برای سؤال چهارگزینه‌ای دقیقاً ۴ گزینه متفاوت بساز و مقدار selected_option باید دقیقاً برابر یکی از عناصر options باشد.\n"
             '- برای صحیح/غلط مقدار selected_option فقط "true" یا "false" باشد.\n'
             f"- جمع points در rubric برای تشریحی باید دقیقاً برابر {target_score} باشد.\n"
@@ -426,6 +457,7 @@ class AIExamAssistant:
         prompt = (
             "تو یک ویراستار آموزشی و طراح سؤال حرفه‌ای فارسی هستی.\n"
             "سؤال زیر را از نظر نگارش فارسی، وضوح، نبود ابهام و کیفیت گزینه‌ها/پاسخ بهبود بده.\n"
+            "زبان خروجی باید فارسی روان و بدون حروف چینی/ژاپنی/روسی باشد.\n"
             "معنی علمی و پاسخ صحیح سؤال را عوض نکن مگر اینکه غلط تایپی یا املایی باشد.\n"
             "فقط یک شیء JSON معتبر با دو کلید `improved` و `changes_summary` برگردان.\n"
             f"{custom_note}"
@@ -501,6 +533,7 @@ class AIExamAssistant:
             f"{source_block}\n"
             "قوانین مهم:\n"
             "- زبان کل سؤالات، گزینه‌ها، پاسخ‌ها و معیارها باید فارسی روان باشد.\n"
+            "- اکیداً از حروف چینی، ژاپنی، کره‌ای یا روسی/سیریلیک استفاده نکن.\n"
             "- هر سؤال داخل آرایه `questions` باید فیلدهای `question_text`, `question_type`, `max_score`, `topic`, `correct_answer` را داشته باشد.\n"
             "- برای `multiple_choice` آرایه `options` با ۴ گزینه بده و `correct_answer.selected_option` دقیقاً یکی از گزینه‌ها باشد.\n"
             '- برای `true_false` مقدار `correct_answer.selected_option` فقط `"true"` یا `"false"` باشد.\n'

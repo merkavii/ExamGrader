@@ -3,7 +3,9 @@
 // * ==============================================================================
 
 import { useState } from "react";
-import { Check, Crown, Sparkles } from "lucide-react";
+import { Check, Crown, ShieldCheck, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { ApiError } from "@/api/client";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +18,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSelectSubscriptionPlan, useSubscription } from "@/hooks/useSubscription";
+import { formatFaNumber } from "@/lib/formatNumber";
 import { cn } from "@/lib/utils";
 
 type PlanId = "free" | "pro" | "school";
@@ -113,31 +117,51 @@ function loadSavedPlan(userId?: string): PlanId {
 export function TeacherSubscriptionPage() {
   const { user } = useAuth();
   const [billing, setBilling] = useState<BillingCycle>("monthly");
-  const [activePlanId, setActivePlanId] = useState<PlanId>(() => loadSavedPlan(user?.id));
   const [celebratingPlan, setCelebratingPlan] = useState<SubscriptionPlan | null>(null);
+  const { data: subStatus } = useSubscription(Boolean(user));
+  const selectPlan = useSelectSubscriptionPlan();
 
+  const activePlanId: PlanId = subStatus?.plan ?? loadSavedPlan(user?.id);
   const activePlan = PLANS.find((p) => p.id === activePlanId) ?? PLANS[0];
 
   function handleSelectPlan(plan: SubscriptionPlan) {
-    setActivePlanId(plan.id);
-    try {
-      localStorage.setItem(`exam_grader_teacher_plan_${user?.id ?? "default"}`, plan.id);
-    } catch {
-      // ignore storage errors
-    }
-    setCelebratingPlan(plan);
+    selectPlan.mutate(
+      { plan: plan.id, billingCycle: billing },
+      {
+        onSuccess: () => {
+          try {
+            localStorage.setItem(`exam_grader_teacher_plan_${user?.id ?? "default"}`, plan.id);
+          } catch {
+            // ignore storage errors
+          }
+          setCelebratingPlan(plan);
+        },
+        onError: (err) =>
+          toast.error(err instanceof ApiError ? err.detail : "خطا در تغییر پلن اشتراک"),
+      }
+    );
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="اشتراک و ارتقای پنل معلم"
-        description="پیش‌نمایش رابط کاربری پلن‌های اشتراک سامانه — مناسب برای مدیریت کلاس‌ها، OCR و تصحیح هوشمند تشریحی"
+        description="پلن اشتراک شما در دیتابیس ذخیره می‌شود و دسترسی به مدل‌های AI و سهمیه ماهانه را کنترل می‌کند"
         actions={
-          <Badge variant="outline" className="gap-1.5 px-3 py-1.5">
-            <Crown className="h-4 w-4 text-sky-500" />
-            پیش‌نمایش UI (بدون نیاز به پرداخت واقعی)
-          </Badge>
+          subStatus?.is_unrestricted ? (
+            <Badge
+              variant="outline"
+              className="gap-1.5 border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-emerald-400"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              دسترسی کامل و نامحدود (@{user?.username})
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="gap-1.5 px-3 py-1.5">
+              <Crown className="h-4 w-4 text-sky-500" />
+              بدون درگاه پرداخت (ذخیره واقعی در دیتابیس)
+            </Badge>
+          )
         }
       />
 
@@ -145,11 +169,19 @@ export function TeacherSubscriptionPage() {
       <Card className="bg-muted/30">
         <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold">پلن فعال فعلی شما:</span>
               <Badge variant={activePlan.id === "free" ? "secondary" : "default"}>
                 {activePlan.name}
               </Badge>
+              {subStatus && (
+                <Badge variant="outline" className="text-[11px]">
+                  مصرف AI این ماه: {formatFaNumber(subStatus.ai_questions_used)}
+                  {subStatus.limits.monthly_ai_questions !== null && !subStatus.is_unrestricted
+                    ? ` از ${formatFaNumber(subStatus.limits.monthly_ai_questions)}`
+                    : " (نامحدود)"}
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-muted-foreground">{activePlan.subtitle}</p>
           </div>

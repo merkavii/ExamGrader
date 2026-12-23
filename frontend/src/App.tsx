@@ -20,6 +20,7 @@ import { GradeResultPage } from "@/pages/GradeResultPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { ProfilePage } from "@/pages/ProfilePage";
+import { QuestionBankPage } from "@/pages/QuestionBankPage";
 import { ReviewQueuePage } from "@/pages/ReviewQueuePage";
 import { StudentDashboardPage } from "@/pages/StudentDashboardPage";
 import { StudentDetailPage } from "@/pages/StudentDetailPage";
@@ -169,6 +170,14 @@ export function App() {
             element={
               <RequireRole role="teacher">
                 <GradeResultPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/question-bank"
+            element={
+              <RequireRole role="teacher">
+                <QuestionBankPage />
               </RequireRole>
             }
           />

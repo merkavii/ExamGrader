@@ -94,6 +94,8 @@ export interface Exam {
   owner_teacher_id?: string | null;
   target_class_id?: string | null;
   duration_minutes?: number | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
   share_token: string;
   has_password: boolean;
   is_deleted: boolean;
@@ -370,6 +372,10 @@ export interface UserProfile {
   full_name: string;
   role: UserRole;
   bio?: string | null;
+  plan?: "free" | "pro" | "school";
+  plan_expires_at?: string | null;
+  ai_usage_month?: string | null;
+  ai_questions_used_this_month?: number;
   created_at: string;
 }
 
@@ -418,6 +424,9 @@ export interface StudentExamListItem {
   target_class_id?: string | null;
   target_class_name?: string | null;
   duration_minutes?: number | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
+  schedule_status?: "open" | "upcoming" | "ended";
   has_password: boolean;
   share_token: string;
   question_count: number;

@@ -149,6 +149,8 @@ class Exam(BaseModel):
     owner_teacher_id: str | None = None
     target_class_id: str | None = None
     duration_minutes: int | None = Field(default=None, ge=1, le=600)
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
     share_token: str = Field(default_factory=lambda: secrets.token_urlsafe(8))
     has_password: bool = False
     is_deleted: bool = False

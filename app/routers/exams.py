@@ -55,12 +55,16 @@ def create_exam(
 ) -> Exam:
     if request.target_class_id and not class_repository.get_by_id(request.target_class_id):
         raise HTTPException(status_code=404, detail="کلاس انتخاب‌شده یافت نشد.")
+    if request.starts_at and request.ends_at and request.ends_at <= request.starts_at:
+        raise HTTPException(status_code=400, detail="تاریخ پایان آزمون باید بعد از تاریخ شروع باشد.")
 
     exam = Exam(
         title=request.title.strip(),
         owner_teacher_id=current_teacher.id if current_teacher else None,
         target_class_id=request.target_class_id,
         duration_minutes=request.duration_minutes,
+        starts_at=request.starts_at,
+        ends_at=request.ends_at,
         has_password=bool(request.access_password and request.access_password.strip()),
     )
     exam_repository.save(exam, access_password=request.access_password)
@@ -108,11 +112,20 @@ def update_exam(
     if request.target_class_id and not class_repository.get_by_id(request.target_class_id):
         raise HTTPException(status_code=404, detail="کلاس انتخاب‌شده یافت نشد.")
 
+    eff_start = None if request.clear_starts_at else (request.starts_at if request.starts_at is not None else exam.starts_at)
+    eff_end = None if request.clear_ends_at else (request.ends_at if request.ends_at is not None else exam.ends_at)
+    if eff_start and eff_end and eff_end <= eff_start:
+        raise HTTPException(status_code=400, detail="تاریخ پایان آزمون باید بعد از تاریخ شروع باشد.")
+
     updated = exam_repository.update_exam(
         exam_id=exam_id,
         title=request.title,
         duration_minutes=request.duration_minutes,
         clear_duration=request.clear_duration,
+        starts_at=request.starts_at,
+        clear_starts_at=request.clear_starts_at,
+        ends_at=request.ends_at,
+        clear_ends_at=request.clear_ends_at,
         target_class_id=request.target_class_id,
         clear_target_class=request.clear_target_class,
         access_password=request.access_password,
