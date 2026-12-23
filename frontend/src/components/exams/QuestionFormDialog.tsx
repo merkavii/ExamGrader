@@ -4,9 +4,14 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
+import type {
+  AIDifficulty,
+  AIQuestionDraft,
+  AIQuestionImprovement,
+} from "@/api/aiAssistant";
 import { questionTypeLabel } from "@/components/common/StatusBadges";
 import { QuestionImageEditor } from "@/components/common/QuestionImageBlock";
 import { Button } from "@/components/ui/button";
@@ -28,8 +33,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useGenerateAiQuestion, useImproveAiQuestion } from "@/hooks/useAiAssistant";
 import { useAddQuestion, useUpdateQuestion } from "@/hooks/useExams";
-import type { Question, QuestionImage, QuestionType } from "@/types/domain";
+import { formatAnswerContent } from "@/lib/formatAnswer";
+import type { CorrectAnswer, Question, QuestionImage, QuestionType } from "@/types/domain";
 import { GRADABLE_QUESTION_TYPES } from "@/types/domain";
 import type { QuestionCreateRequest } from "@/types/requests";
 
@@ -43,8 +50,14 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
   const isEdit = Boolean(question);
   const addQuestion = useAddQuestion(examId);
   const updateQuestion = useUpdateQuestion(examId);
+  const generateAiQuestion = useGenerateAiQuestion();
+  const improveAiQuestion = useImproveAiQuestion();
 
   const [open, setOpen] = useState(false);
+  const [showAiGen, setShowAiGen] = useState(false);
+  const [aiTopic, setAiTopic] = useState("");
+  const [aiDifficulty, setAiDifficulty] = useState<AIDifficulty>("medium");
+  const [aiImprovement, setAiImprovement] = useState<AIQuestionImprovement | null>(null);
   const [questionText, setQuestionText] = useState(question?.question_text ?? "");
   const [questionType, setQuestionType] = useState<QuestionType>(
     question?.question_type ?? "multiple_choice"
@@ -119,7 +132,128 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
-    if (next) resetFromProps();
+    if (next) {
+      resetFromProps();
+      setShowAiGen(false);
+      setAiTopic("");
+      setAiImprovement(null);
+    }
+  }
+
+  function applyDraftToForm(draft: AIQuestionDraft) {
+    setQuestionText(draft.question_text);
+    setQuestionType(draft.question_type);
+    setMaxScore(String(draft.max_score));
+    setTopic(draft.topic ?? "");
+    if (draft.question_type === "multiple_choice") {
+      const opts = draft.options && draft.options.length >= 2 ? draft.options : ["", ""];
+      setOptions(opts);
+      setSelectedOption(draft.correct_answer.selected_option ?? opts[0] ?? "");
+    } else if (draft.question_type === "true_false") {
+      setTfAnswer(draft.correct_answer.selected_option === "false" ? "false" : "true");
+    } else if (draft.question_type === "numeric") {
+      setNumericValue(
+        draft.correct_answer.numeric_value !== null &&
+          draft.correct_answer.numeric_value !== undefined
+          ? String(draft.correct_answer.numeric_value)
+          : ""
+      );
+      setNumericTolerance(String(draft.numeric_tolerance ?? 0));
+      setNumericUnit(draft.correct_answer.unit ?? "");
+    } else if (draft.question_type === "short_answer") {
+      setShortAnswerText(draft.correct_answer.text ?? "");
+    } else if (draft.question_type === "essay") {
+      setEssayRef(draft.correct_answer.essay_reference ?? "");
+      if (draft.rubric?.criteria.length) {
+        setCriteria(
+          draft.rubric.criteria.map((c) => ({
+            description: c.description,
+            points: String(c.points),
+          }))
+        );
+      }
+    }
+    if (draft.warnings.length > 0) {
+      toast.warning(draft.warnings[0]);
+    }
+  }
+
+  function handleAiGenerate() {
+    const clean = aiTopic.trim() || topic.trim();
+    if (!clean) {
+      toast.error("لطفاً موضوع یا متن کوتاه منبع را وارد کنید");
+      return;
+    }
+    generateAiQuestion.mutate(
+      {
+        question_type: questionType,
+        topic: clean,
+        source_text: clean.length > 80 ? clean : null,
+        difficulty: aiDifficulty,
+        max_score: Number(maxScore) > 0 ? Number(maxScore) : null,
+      },
+      {
+        onSuccess: (draft) => {
+          applyDraftToForm(draft);
+          setShowAiGen(false);
+          toast.success("سؤال پیشنهادی در فرم قرار گرفت — پیش از ذخیره بررسی کنید");
+        },
+        onError: (err) =>
+          toast.error(err instanceof ApiError ? err.detail : "خطا در تولید سؤال با AI"),
+      }
+    );
+  }
+
+  function handleAiImprove() {
+    if (!questionText.trim()) {
+      toast.error("ابتدا صورت سؤال را بنویسید");
+      return;
+    }
+    let currentCa: CorrectAnswer = {};
+    let currentOpts: string[] | undefined;
+    let currentTol: number | undefined;
+    let currentRubric = undefined;
+    if (questionType === "multiple_choice") {
+      currentOpts = options.map((o) => o.trim()).filter(Boolean);
+      currentCa = { selected_option: selectedOption || currentOpts[0] || undefined };
+    } else if (questionType === "true_false") {
+      currentCa = { selected_option: tfAnswer };
+    } else if (questionType === "numeric") {
+      currentCa = {
+        numeric_value: numericValue !== "" ? Number(numericValue) : undefined,
+        unit: numericUnit.trim() || undefined,
+      };
+      currentTol = Number(numericTolerance || "0");
+    } else if (questionType === "short_answer") {
+      currentCa = { text: shortAnswerText.trim() || undefined };
+    } else if (questionType === "essay") {
+      currentCa = { essay_reference: essayRef.trim() || undefined };
+      const cleanCriteria = criteria
+        .map((c) => ({ description: c.description.trim(), points: Number(c.points) }))
+        .filter((c) => c.description && Number.isFinite(c.points) && c.points > 0);
+      if (cleanCriteria.length > 0) currentRubric = { criteria: cleanCriteria };
+    }
+
+    improveAiQuestion.mutate(
+      {
+        question_text: questionText.trim(),
+        question_type: questionType,
+        correct_answer: currentCa,
+        max_score: Number(maxScore) > 0 ? Number(maxScore) : 2,
+        options: currentOpts,
+        numeric_tolerance: currentTol,
+        rubric: currentRubric,
+        topic: topic.trim() || null,
+      },
+      {
+        onSuccess: (res) => {
+          setAiImprovement(res);
+          toast.success("پیشنهاد بهبود سؤال آماده شد");
+        },
+        onError: (err) =>
+          toast.error(err instanceof ApiError ? err.detail : "خطا در بهبود سؤال با AI"),
+      }
+    );
   }
 
   function handleSubmit(e: FormEvent) {
@@ -219,6 +353,129 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
         <DialogHeader>
           <DialogTitle>{isEdit ? "ویرایش سؤال" : "افزودن سؤال جدید"}</DialogTitle>
         </DialogHeader>
+
+        {/* نوار ابزار هوشمند AI */}
+        <div className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+              <Sparkles className="h-4 w-4" />
+              دستیار هوش مصنوعی سؤال
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 text-xs"
+                onClick={() => setShowAiGen((prev) => !prev)}
+                disabled={generateAiQuestion.isPending || improveAiQuestion.isPending}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                پیشنهاد سؤال با AI
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 text-xs"
+                onClick={handleAiImprove}
+                disabled={
+                  !questionText.trim() ||
+                  improveAiQuestion.isPending ||
+                  generateAiQuestion.isPending
+                }
+              >
+                {improveAiQuestion.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Wand2 className="h-3.5 w-3.5" />
+                )}
+                {improveAiQuestion.isPending ? "در حال بررسی..." : "تصحیح و بهبود با AI"}
+              </Button>
+            </div>
+          </div>
+
+          {showAiGen && (
+            <div className="flex flex-col gap-2 border-t border-primary/15 pt-2.5 sm:flex-row">
+              <Input
+                className="h-8 flex-1 bg-background text-xs"
+                placeholder="موضوع یا متن کوتاه جزوه برای طرح سؤال..."
+                value={aiTopic}
+                onChange={(e) => setAiTopic(e.target.value)}
+              />
+              <Select
+                value={aiDifficulty}
+                onValueChange={(v) => setAiDifficulty(v as AIDifficulty)}
+              >
+                <SelectTrigger className="h-8 w-28 bg-background text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="easy">آسان</SelectItem>
+                  <SelectItem value="medium">متوسط</SelectItem>
+                  <SelectItem value="hard">سخت</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 gap-1 text-xs"
+                onClick={handleAiGenerate}
+                disabled={generateAiQuestion.isPending}
+              >
+                {generateAiQuestion.isPending && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                تولید
+              </Button>
+            </div>
+          )}
+
+          {aiImprovement && (
+            <div className="space-y-2 rounded-md border bg-background p-3 text-xs">
+              <p className="font-semibold text-primary">پیشنهاد اصلاح‌شده هوش مصنوعی:</p>
+              <p className="leading-relaxed text-foreground">
+                {aiImprovement.improved.question_text}
+              </p>
+              {aiImprovement.improved.options && (
+                <p className="text-muted-foreground">
+                  گزینه‌ها: {aiImprovement.improved.options.join(" | ")}
+                </p>
+              )}
+              <p className="text-emerald-700 dark:text-emerald-300">
+                پاسخ: {formatAnswerContent(aiImprovement.improved.correct_answer)}
+              </p>
+              <ul className="list-disc space-y-0.5 pr-4 text-muted-foreground">
+                {aiImprovement.changes_summary.map((c, idx) => (
+                  <li key={idx}>{c}</li>
+                ))}
+              </ul>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs"
+                  onClick={() => setAiImprovement(null)}
+                >
+                  انصراف
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    applyDraftToForm(aiImprovement.improved);
+                    setAiImprovement(null);
+                    toast.success("اصلاحات AI روی فرم اعمال شد");
+                  }}
+                >
+                  اعمال تغییرات
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">

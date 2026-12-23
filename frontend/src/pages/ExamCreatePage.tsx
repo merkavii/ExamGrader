@@ -8,8 +8,8 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { Plus, Trash2 } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
@@ -66,8 +66,16 @@ export function ExamCreatePage() {
   // * مرحله ۱: عنوان و تنظیمات اختیاری آزمون - تا وقتی examId نداریم، فرم سؤال نمایش داده نمی‌شود
   if (!examId) {
     return (
-      <div className="mx-auto max-w-lg">
-        <h1 className="mb-6 text-2xl font-bold">ساخت آزمون جدید</h1>
+      <div className="mx-auto max-w-lg space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold">ساخت آزمون جدید</h1>
+          <Button variant="outline" size="sm" asChild className="gap-1.5">
+            <Link to="/exams/ai-builder">
+              <Sparkles className="h-4 w-4 text-primary" />
+              ساخت خودکار با هوش مصنوعی
+            </Link>
+          </Button>
+        </div>
         <Card>
           <CardContent className="pt-6">
             <form onSubmit={handleCreateExam} className="space-y-4">

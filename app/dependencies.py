@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
+from ai.exam_assistant import AIExamAssistant
 from ai.ollama_provider import OllamaProvider
 from analytics.class_analytics import ClassAnalyticsService
 from analytics.student_analytics import StudentAnalyticsService
@@ -244,6 +245,18 @@ def select_ocr_client(settings: Settings) -> OCRClient:
 
 def get_ocr_client() -> OCRClient:
     return select_ocr_client(get_settings())
+
+
+OCRClientDep = Annotated[OCRClient, Depends(get_ocr_client)]
+
+
+def get_ai_exam_assistant(
+    llm_client: Annotated[OllamaProvider, Depends(get_llm_client)],
+) -> AIExamAssistant:
+    return AIExamAssistant(llm_client=llm_client)
+
+
+AIExamAssistantDep = Annotated[AIExamAssistant, Depends(get_ai_exam_assistant)]
 
 
 def get_answer_sheet_extractor(

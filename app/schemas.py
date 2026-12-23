@@ -283,3 +283,36 @@ class StudentExamResultDetailResponse(BaseModel):
     max_total_score: float
     percentage: float
     items: list[StudentQuestionResultItem]
+
+
+# * ----------------------- AI Assistant Schemas -----------------------
+
+
+class AIGenerateQuestionRequest(BaseModel):
+    question_type: QuestionType = QuestionType.MULTIPLE_CHOICE
+    topic: str | None = None
+    source_text: str | None = None
+    grade_level: str | None = None
+    difficulty: str = "medium"  # easy | medium | hard
+    max_score: float | None = Field(default=None, gt=0)
+
+
+class AIImproveQuestionRequest(BaseModel):
+    question_text: str = Field(min_length=1)
+    question_type: QuestionType
+    correct_answer: CorrectAnswer
+    max_score: float = Field(gt=0)
+    options: list[str] | None = None
+    numeric_tolerance: float | None = Field(default=None, ge=0)
+    rubric: Rubric | None = None
+    topic: str | None = None
+    instructions: str | None = None
+
+
+class AIGenerateExamRequest(BaseModel):
+    title: str | None = None
+    topic: str | None = None
+    source_text: str | None = None
+    grade_level: str | None = None
+    difficulty: str = "medium"  # easy | medium | hard
+    question_counts: dict[QuestionType, int]

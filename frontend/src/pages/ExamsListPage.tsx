@@ -5,7 +5,7 @@
 
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock, Copy, FileText, Lock, Plus, Search, Trash2, Users } from "lucide-react";
+import { Clock, Copy, FileText, Lock, Plus, Search, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
@@ -59,12 +59,20 @@ export function ExamsListPage() {
         title="مدیریت آزمون‌ها"
         description="آزمون‌های ساخته‌شده، تنظیمات زمان/رمز، لینک یکتا و جست‌وجو"
         actions={
-          <Button asChild>
-            <Link to="/exams/new">
-              <Plus className="h-4 w-4" />
-              آزمون جدید
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" asChild className="gap-1.5">
+              <Link to="/exams/ai-builder">
+                <Sparkles className="h-4 w-4 text-primary" />
+                ساخت آزمون با AI
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link to="/exams/new">
+                <Plus className="h-4 w-4" />
+                آزمون جدید
+              </Link>
+            </Button>
+          </div>
         }
       />
 

@@ -7,6 +7,7 @@ import { Toaster } from "sonner";
 import { LoadingState } from "@/components/common/StateViews";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useAuth } from "@/contexts/AuthContext";
+import { AiExamBuilderPage } from "@/pages/AiExamBuilderPage";
 import { AnswerEntryPage } from "@/pages/AnswerEntryPage";
 import { ClassDetailPage } from "@/pages/ClassDetailPage";
 import { ClassesListPage } from "@/pages/ClassesListPage";
@@ -136,6 +137,14 @@ export function App() {
             element={
               <RequireRole role="teacher">
                 <ExamCreatePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/exams/ai-builder"
+            element={
+              <RequireRole role="teacher">
+                <AiExamBuilderPage />
               </RequireRole>
             }
           />

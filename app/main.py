@@ -11,6 +11,7 @@ import pytesseract
 import requests
 
 from app.routers import (
+    ai_assistant,
     analytics,
     auth,
     classes,
@@ -54,6 +55,7 @@ app.include_router(sheets.sheet_status_router)
 app.include_router(grading.router)
 app.include_router(review.router)
 app.include_router(analytics.router)
+app.include_router(ai_assistant.router)
 
 
 @app.get("/health")
