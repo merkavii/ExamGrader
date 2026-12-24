@@ -37,8 +37,11 @@ def client() -> TestClient:
 
 def test_cors_header_present_for_allowed_origin(client: TestClient):
     # ! بدون این هدر، هیچ Frontend جدایی نمی‌تواند به API وصل شود
-    response = client.get("/health", headers={"Origin": "http://localhost:5173"})
-    assert response.headers.get("access-control-allow-origin") == "*"
+    allowed = client.get("/health", headers={"Origin": "http://localhost:5173"})
+    assert allowed.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+    blocked = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert blocked.headers.get("access-control-allow-origin") is None
 
 
 def test_get_student_by_id(client: TestClient):

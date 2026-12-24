@@ -54,6 +54,7 @@ class UserProfile(BaseModel):
     plan_expires_at: datetime | None = None
     ai_usage_month: str | None = None
     ai_questions_used_this_month: int = 0
+    token_version: int = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     @field_validator("username")

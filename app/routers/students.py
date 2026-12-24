@@ -10,6 +10,7 @@ from app.dependencies import (
     StudentRepositoryDep,
     TeacherOrLegacyDep,
 )
+from app.routers.subscription import ensure_student_limit
 from app.schemas import StudentCreateRequest
 from domain.models.student import Student
 
@@ -20,11 +21,22 @@ router = APIRouter(prefix="/students", tags=["students"])
 def create_student(
     request: StudentCreateRequest,
     student_repository: StudentRepositoryDep,
+    connection_repository: ConnectionRepositoryDep,
     class_repository: SchoolClassRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> Student:
     if request.class_id and not class_repository.get_by_id(request.class_id):
         raise HTTPException(status_code=404, detail="Class not found")
+    if current_teacher is not None:
+        connected_ids = set(
+            connection_repository.list_connected_student_ids(current_teacher.id)
+        )
+        visible_count = sum(
+            1
+            for s in student_repository.list_all()
+            if s.user_id is None or s.user_id in connected_ids
+        )
+        ensure_student_limit(current_teacher, visible_count)
 
     student = Student(
         full_name=request.full_name,

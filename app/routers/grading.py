@@ -5,9 +5,11 @@
 import csv
 from datetime import datetime, timezone
 import io
+import logging
+import threading
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
@@ -22,14 +24,32 @@ from app.dependencies import (
     StudentAnswerRepositoryDep,
     StudentRepositoryDep,
     TeacherOrLegacyDep,
+    get_confidence_engine,
+    get_grading_orchestrator,
+    get_llm_client,
 )
 from app.routers.exams import _ensure_exam_access
 from app.schemas import (
     ExamProcessingStatusResponse,
+    GradeJobResponse,
     SheetProcessingItem,
     StudentPublishBatchRequest,
 )
+from grading.grading_service import GradingService
 from infrastructure.database.models import StudentExamPublicationORM
+from infrastructure.database.session import SessionLocal
+from infrastructure.repositories.sql_exam_repository import SqlExamRepository
+from infrastructure.repositories.sql_grade_result_repository import (
+    SqlGradeResultRepository,
+)
+from infrastructure.repositories.sql_student_repository import (
+    SqlStudentAnswerRepository,
+    SqlStudentRepository,
+)
+
+logger = logging.getLogger(__name__)
+_GRADE_JOBS_LOCK = threading.Lock()
+_GRADE_JOBS: dict[str, GradeJobResponse] = {}
 from domain.models.enums import AnswerSource, GradingStatus
 from domain.models.grading_result import GradeHistoryEntry, GradeResult
 from grading.aggregator import ExamScoreSummary, ScoreAggregator
@@ -95,6 +115,114 @@ def grade_all_sheets(
         raise HTTPException(status_code=404, detail="Exam not found")
     except UnsupportedQuestionTypeError as error:
         raise HTTPException(status_code=400, detail=str(error))
+
+
+def _update_grade_job(job_id: str, **updates) -> None:
+    with _GRADE_JOBS_LOCK:
+        job = _GRADE_JOBS.get(job_id)
+        if job is not None:
+            _GRADE_JOBS[job_id] = job.model_copy(update=updates)
+
+
+def _run_grade_exam_job(job_id: str, exam_id: str) -> None:
+    _update_grade_job(job_id, status="running", started_at=datetime.now(timezone.utc))
+    session = SessionLocal()
+    try:
+        exam_repo = SqlExamRepository(session)
+        student_repo = SqlStudentRepository(session)
+        answer_repo = SqlStudentAnswerRepository(session)
+        grade_repo = SqlGradeResultRepository(session)
+        orchestrator = get_grading_orchestrator(llm_client=get_llm_client())
+        service = GradingService(
+            exam_repository=exam_repo,
+            student_repository=student_repo,
+            student_answer_repository=answer_repo,
+            grade_result_repository=grade_repo,
+            orchestrator=orchestrator,
+            confidence_engine=get_confidence_engine(),
+        )
+
+        students = student_repo.list_by_exam(exam_id)
+        _update_grade_job(job_id, total_students=len(students))
+        completed = 0
+        failed = 0
+        for student in students:
+            try:
+                service.grade_student(exam_id, student.id)
+                completed += 1
+            except Exception as error:
+                failed += 1
+                logger.warning(
+                    "Async grading failed job=%s exam=%s student=%s error=%s",
+                    job_id,
+                    exam_id,
+                    student.id,
+                    error,
+                )
+            _update_grade_job(
+                job_id, completed_students=completed, failed_students=failed
+            )
+        _update_grade_job(
+            job_id,
+            status="completed",
+            finished_at=datetime.now(timezone.utc),
+        )
+    except Exception as error:
+        logger.exception("Async grading job crashed job=%s exam=%s", job_id, exam_id)
+        _update_grade_job(
+            job_id,
+            status="failed",
+            error=str(error)[:240],
+            finished_at=datetime.now(timezone.utc),
+        )
+    finally:
+        session.close()
+
+
+@router.post("/grade-async", response_model=GradeJobResponse, status_code=202)
+def start_grade_all_sheets_async(
+    exam_id: str,
+    background_tasks: BackgroundTasks,
+    exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> GradeJobResponse:
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+
+    total = len(student_repository.list_by_exam(exam_id))
+    job_id = str(uuid.uuid4())
+    job = GradeJobResponse(
+        job_id=job_id,
+        exam_id=exam_id,
+        status="queued",
+        total_students=total,
+    )
+    with _GRADE_JOBS_LOCK:
+        _GRADE_JOBS[job_id] = job
+    background_tasks.add_task(_run_grade_exam_job, job_id, exam_id)
+    return job
+
+
+@router.get("/grade-jobs/{job_id}", response_model=GradeJobResponse)
+def get_grade_job_status(
+    exam_id: str,
+    job_id: str,
+    exam_repository: ExamRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+) -> GradeJobResponse:
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+
+    with _GRADE_JOBS_LOCK:
+        job = _GRADE_JOBS.get(job_id)
+    if not job or job.exam_id != exam_id:
+        raise HTTPException(status_code=404, detail="Grade job not found")
+    return job
 
 
 @router.get("/results", response_model=list[ExamScoreSummary])

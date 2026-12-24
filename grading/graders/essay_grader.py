@@ -18,6 +18,7 @@ from grading.base_grader import BaseGrader
 from grading.empty_answer import is_blank_text
 from grading.llm_based_result import build_llm_based_result
 from grading.rule_based_result import build_deterministic_result
+from normalization.text_normalizer import normalize_for_comparison
 
 
 class EssayGrader(BaseGrader):
@@ -102,15 +103,48 @@ class EssayGrader(BaseGrader):
         if not isinstance(criteria_scores, list):
             raise ValueError("criteria_scores must be a list")
 
-        max_by_description = (
-            {c.description.strip(): c.points for c in rubric.criteria} if rubric else {}
-        )
+        max_by_id: dict[str, float] = {}
+        max_by_description: dict[str, float] = {}
+        max_by_normalized_desc: dict[str, tuple[str, float]] = {}
+        if rubric:
+            for idx, c in enumerate(rubric.criteria, start=1):
+                cid = f"C{idx}"
+                max_by_id[cid] = c.points
+                stripped = c.description.strip()
+                max_by_description[stripped] = c.points
+                norm_desc = normalize_for_comparison(stripped)
+                if norm_desc:
+                    max_by_normalized_desc[norm_desc] = (cid, c.points)
+
+        seen_criteria: set[str] = set()
         total = 0.0
         for item in criteria_scores:
+            if not isinstance(item, dict):
+                continue
             awarded = max(0.0, float(item["points_awarded"]))
-            desc = str(item.get("description", "")).strip()
-            if desc in max_by_description:
-                awarded = min(awarded, max_by_description[desc])
+            raw_cid = str(item.get("criterion_id") or "").strip().upper()
+            desc = str(item.get("description") or "").strip()
+            norm_desc = normalize_for_comparison(desc)
+
+            matched_key: str | None = None
+            cap: float | None = None
+
+            if raw_cid and raw_cid in max_by_id:
+                matched_key = raw_cid
+                cap = max_by_id[raw_cid]
+            elif desc in max_by_description:
+                matched_key = f"desc:{desc}"
+                cap = max_by_description[desc]
+            elif norm_desc and norm_desc in max_by_normalized_desc:
+                matched_key, cap = max_by_normalized_desc[norm_desc]
+
+            if matched_key is not None:
+                if matched_key in seen_criteria:
+                    continue
+                seen_criteria.add(matched_key)
+            if cap is not None:
+                awarded = min(awarded, cap)
+
             total += awarded
         # ! دفاعی: حتی اگر مدل اشتباهاً بیشتر از max_score امتیاز داد، اینجا
         # ! محدود می‌شود تا GradeResult validator بعدی خطا ندهد.

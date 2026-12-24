@@ -14,8 +14,8 @@ def build_essay_grading_prompt(
     student_answer: str,
 ) -> str:
     criteria_lines = "\n".join(
-        f'- "{criterion.description}" (حداکثر امتیاز: {criterion.points})'
-        for criterion in rubric.criteria
+        f'- [C{idx}] "{criterion.description}" (حداکثر امتیاز: {criterion.points})'
+        for idx, criterion in enumerate(rubric.criteria, start=1)
     )
 
     # ! دستور صریح "فقط JSON برگردان" حیاتی است - بدون آن مدل معمولاً توضیح
@@ -36,15 +36,15 @@ def build_essay_grading_prompt(
 {student_answer}
 
 برای هر معیار Rubric، بررسی کن آیا پاسخ دانش‌آموز به آن اشاره کرده یا نه و امتیاز
-متناسب (بین صفر تا حداکثر امتیاز آن معیار) بده. سپس یک عدد confidence بین ۰ تا ۱۰۰
-بده که نشان می‌دهد چقدر به ارزیابی خودت مطمئن هستی (اگر پاسخ مبهم یا ناقص بود،
-confidence را پایین بده).
+متناسب (بین صفر تا حداکثر امتیاز آن معیار) بده. شناسه معیار (criterion_id مثل C1)
+را دقیقاً برگردان. سپس یک عدد confidence بین ۰ تا ۱۰۰ بده که نشان می‌دهد چقدر به
+ارزیابی خودت مطمئن هستی (اگر پاسخ مبهم یا ناقص بود، confidence را پایین بده).
 
 فقط و فقط یک JSON با دقیقاً این ساختار برگردان، بدون هیچ متن اضافه قبل یا بعد آن:
 
 {{
   "criteria_scores": [
-    {{"description": "متن دقیق معیار", "points_awarded": عدد}}
+    {{"criterion_id": "C1", "description": "متن دقیق معیار", "points_awarded": عدد}}
   ],
   "reasoning": "توضیح کوتاه فارسی درباره دلیل امتیازها",
   "confidence": عدد بین ۰ تا ۱۰۰

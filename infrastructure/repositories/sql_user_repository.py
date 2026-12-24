@@ -191,6 +191,27 @@ class SqlUserRepository:
         self._session.commit()
         return user_from_orm(orm_user)
 
+    def bump_token_version(self, user_id: str) -> int | None:
+        orm_user = self._session.get(UserORM, user_id)
+        if not orm_user:
+            return None
+        orm_user.token_version = int(getattr(orm_user, "token_version", 0) or 0) + 1
+        self._session.commit()
+        return orm_user.token_version
+
+    def change_password(
+        self, user_id: str, current_password: str, new_password: str
+    ) -> UserProfile | None:
+        orm_user = self._session.get(UserORM, user_id)
+        if not orm_user:
+            return None
+        if not verify_password(current_password, orm_user.password_hash):
+            return None
+        orm_user.password_hash = hash_password(new_password)
+        orm_user.token_version = int(getattr(orm_user, "token_version", 0) or 0) + 1
+        self._session.commit()
+        return user_from_orm(orm_user)
+
     def get_ai_usage_for_month(self, user_id: str, month_key: str) -> int:
         orm_user = self._session.get(UserORM, user_id)
         if not orm_user:

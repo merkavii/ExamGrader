@@ -89,6 +89,48 @@ def get_my_subscription(
     )
 
 
+def ensure_class_limit(current_teacher, existing_count: int) -> None:
+    if current_teacher is None:
+        return
+    plan, unrestricted = get_effective_plan_for_user(current_teacher)
+    if unrestricted:
+        return
+    limit = PLAN_LIMITS[plan].max_classes
+    if limit is not None and existing_count >= limit:
+        raise HTTPException(
+            status_code=403,
+            detail=f"سقف تعداد کلاس‌های پلن «{PLAN_LABEL_FA[plan]}» ({limit} کلاس) تکمیل شده است.",
+        )
+
+
+def ensure_student_limit(current_teacher, existing_count: int) -> None:
+    if current_teacher is None:
+        return
+    plan, unrestricted = get_effective_plan_for_user(current_teacher)
+    if unrestricted:
+        return
+    limit = PLAN_LIMITS[plan].max_students
+    if limit is not None and existing_count >= limit:
+        raise HTTPException(
+            status_code=403,
+            detail=f"سقف تعداد دانش‌آموزان پلن «{PLAN_LABEL_FA[plan]}» ({limit} دانش‌آموز) تکمیل شده است.",
+        )
+
+
+def ensure_active_exam_limit(current_teacher, existing_count: int) -> None:
+    if current_teacher is None:
+        return
+    plan, unrestricted = get_effective_plan_for_user(current_teacher)
+    if unrestricted:
+        return
+    limit = PLAN_LIMITS[plan].max_active_exams
+    if limit is not None and existing_count >= limit:
+        raise HTTPException(
+            status_code=403,
+            detail=f"سقف تعداد آزمون‌های فعال پلن «{PLAN_LABEL_FA[plan]}» ({limit} آزمون) تکمیل شده است.",
+        )
+
+
 @router.post("/select-plan", response_model=SubscriptionStatusResponse)
 def select_subscription_plan(
     request: SubscriptionSelectRequest,
@@ -97,6 +139,15 @@ def select_subscription_plan(
 ) -> SubscriptionStatusResponse:
     if current_teacher is None:
         raise HTTPException(status_code=401, detail="برای تغییر پلن باید وارد حساب معلم شوید.")
+
+    settings = get_settings()
+    if (
+        settings.environment == "production" or not settings.allow_demo_plan_switching
+    ) and not is_unrestricted_user(current_teacher.username, settings):
+        raise HTTPException(
+            status_code=403,
+            detail="تغییر مستقیم پلن در محیط عملیاتی مجاز نیست؛ لطفاً از طریق درگاه پرداخت اقدام کنید.",
+        )
 
     now = datetime.now(timezone.utc)
     expires_at: datetime | None = None

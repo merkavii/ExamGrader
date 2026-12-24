@@ -2,26 +2,49 @@
 # *                          Router: Auth & Profiles
 # * ==============================================================================
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.dependencies import CurrentUserDep, UserRepositoryDep
 from app.schemas import (
     AuthTokenResponse,
+    ChangePasswordRequest,
     LoginRequest,
     ProfileUpdateRequest,
     RegisterRequest,
 )
+from config.settings import get_settings
 from domain.models.user import UserProfile, UserRole
 from infrastructure.repositories.sql_user_repository import DuplicateUsernameError
 from security.auth import create_access_token
+from security.rate_limit import auth_rate_limiter
 
 router = APIRouter(tags=["auth"])
 
 
+def _enforce_rate_limit(http_request: Request, action: str, identifier: str = "") -> None:
+    settings = get_settings()
+    client_host = http_request.client.host if http_request.client else "unknown"
+    key = f"{action}:{client_host}:{identifier.strip().lower()}"
+    allowed, retry_after = auth_rate_limiter.check_and_record(
+        key=key,
+        max_attempts=settings.auth_rate_limit_max_attempts,
+        window_seconds=settings.auth_rate_limit_window_seconds,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="تعداد تلاش‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره امتحان کنید.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
 @router.post("/auth/register", response_model=AuthTokenResponse, status_code=201)
 def register(
-    request: RegisterRequest, user_repository: UserRepositoryDep
+    request: RegisterRequest,
+    http_request: Request,
+    user_repository: UserRepositoryDep,
 ) -> AuthTokenResponse:
+    _enforce_rate_limit(http_request, "register")
     try:
         user = user_repository.create_user(
             username=request.username,
@@ -36,14 +59,19 @@ def register(
     if user.role == UserRole.TEACHER:
         user_repository.claim_legacy_teacher_records(user.id)
 
-    token = create_access_token(user_id=user.id, role=user.role.value)
+    token = create_access_token(
+        user_id=user.id, role=user.role.value, token_version=user.token_version
+    )
     return AuthTokenResponse(access_token=token, user=user)
 
 
 @router.post("/auth/login", response_model=AuthTokenResponse)
 def login(
-    request: LoginRequest, user_repository: UserRepositoryDep
+    request: LoginRequest,
+    http_request: Request,
+    user_repository: UserRepositoryDep,
 ) -> AuthTokenResponse:
+    _enforce_rate_limit(http_request, "login", request.identifier)
     user = user_repository.verify_credentials(request.identifier, request.password)
     if not user:
         raise HTTPException(
@@ -51,8 +79,37 @@ def login(
         )
     if user.role == UserRole.TEACHER:
         user_repository.claim_legacy_teacher_records(user.id)
-    token = create_access_token(user_id=user.id, role=user.role.value)
+    token = create_access_token(
+        user_id=user.id, role=user.role.value, token_version=user.token_version
+    )
     return AuthTokenResponse(access_token=token, user=user)
+
+
+@router.post("/auth/logout", status_code=204)
+def logout(
+    current_user: CurrentUserDep,
+    user_repository: UserRepositoryDep,
+) -> None:
+    user_repository.bump_token_version(current_user.id)
+
+
+@router.post("/auth/change-password", response_model=AuthTokenResponse)
+def change_password(
+    request: ChangePasswordRequest,
+    current_user: CurrentUserDep,
+    user_repository: UserRepositoryDep,
+) -> AuthTokenResponse:
+    updated = user_repository.change_password(
+        user_id=current_user.id,
+        current_password=request.current_password,
+        new_password=request.new_password,
+    )
+    if not updated:
+        raise HTTPException(status_code=400, detail="رمز عبور فعلی نادرست است.")
+    token = create_access_token(
+        user_id=updated.id, role=updated.role.value, token_version=updated.token_version
+    )
+    return AuthTokenResponse(access_token=token, user=updated)
 
 
 @router.get("/auth/me", response_model=UserProfile)

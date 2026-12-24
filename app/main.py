@@ -28,10 +28,12 @@ from app.routers import (
 )
 from config.settings import get_settings
 from infrastructure.database.session import init_db
+from security.auth import validate_production_security
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    validate_production_security(get_settings())
     init_db()
     yield
 

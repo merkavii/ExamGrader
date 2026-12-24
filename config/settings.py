@@ -3,13 +3,30 @@
 # * ==============================================================================
 
 from functools import lru_cache
+from pathlib import Path
+import shutil
+from typing import Literal
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _default_tesseract_cmd() -> str | None:
+    found = shutil.which("tesseract")
+    if found:
+        return found
+    win_default = Path(r"D:\Tesseract-OCR\tesseract.exe")
+    if win_default.exists():
+        return str(win_default)
+    return None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    environment: Literal["development", "production"] = "development"
+    require_teacher_auth: bool = False
+    allow_demo_plan_switching: bool = True
 
     database_url: str = "sqlite:///./exam_grader.db"
     ollama_model: str = "qwen2.5:7b"
@@ -47,11 +64,16 @@ class Settings(BaseSettings):
     # ? کاربرانی که فعلاً به تمام مدل‌ها و امکانات AI دسترسی کامل دارند
     ai_admin_usernames: list[str] = ["alireza"]
 
-    # ? لیست origin های مجاز برای CORS - در محیط واقعی به دامنه Frontend محدود شود.
-    cors_allowed_origins: list[str] = ["*"]
+    # ? لیست origin های مجاز برای CORS - در محیط واقعی از env به دامنه Frontend محدود شود.
+    cors_allowed_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
 
-    # ? مسیر باینری Tesseract OCR و زبان‌های پشتیبانی‌شده
-    tesseract_cmd: str | None = r"D:\Tesseract-OCR\tesseract.exe"
+    # ? مسیر باینری Tesseract OCR و زبان‌های پشتیبانی‌شده (تشخیص خودکار روی لینوکس/ویندوز)
+    tesseract_cmd: str | None = Field(default_factory=_default_tesseract_cmd)
     ocr_language: str = "fas+eng"
 
     # ? کدام پیاده‌سازی OCRClient استفاده شود: "tesseract" یا "vision_llm"
@@ -68,6 +90,8 @@ class Settings(BaseSettings):
     # ? احراز هویت و توکن‌ها (در محیط واقعی از متغیر محیطی AUTH_SECRET_KEY خوانده شود)
     auth_secret_key: str = ""
     auth_token_expire_hours: int = 168
+    auth_rate_limit_max_attempts: int = 15
+    auth_rate_limit_window_seconds: int = 60
 
 
 @lru_cache

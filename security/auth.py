@@ -7,12 +7,32 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
+import logging
 from pathlib import Path
 import secrets
 
-from config.settings import get_settings
+from config.settings import Settings, get_settings
 
+logger = logging.getLogger(__name__)
 _EPHEMERAL_FALLBACK_KEY: bytes | None = None
+
+
+def validate_production_security(settings: Settings) -> None:
+    """Fail fast on insecure defaults when running in production mode."""
+    if settings.environment != "production":
+        if not settings.auth_secret_key.strip():
+            logger.warning(
+                "AUTH_SECRET_KEY is not set; using local .auth_secret fallback (development only)."
+            )
+        return
+
+    errors: list[str] = []
+    if len(settings.auth_secret_key.strip()) < 16:
+        errors.append("AUTH_SECRET_KEY must be set (min 16 chars) in production.")
+    if "*" in settings.cors_allowed_origins:
+        errors.append("CORS_ALLOWED_ORIGINS must not contain '*' in production.")
+    if errors:
+        raise RuntimeError("Insecure production configuration: " + " ".join(errors))
 
 
 def hash_password(password: str) -> str:
@@ -67,10 +87,15 @@ def _b64url_decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + padding)
 
 
-def create_access_token(user_id: str, role: str) -> str:
+def create_access_token(user_id: str, role: str, token_version: int = 0) -> str:
     settings = get_settings()
     exp = datetime.now(timezone.utc) + timedelta(hours=settings.auth_token_expire_hours)
-    payload = {"sub": user_id, "role": role, "exp": int(exp.timestamp())}
+    payload = {
+        "sub": user_id,
+        "role": role,
+        "tv": int(token_version),
+        "exp": int(exp.timestamp()),
+    }
     payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     sig = hmac.new(_get_signing_key(), payload_b64.encode("ascii"), hashlib.sha256).digest()
     return f"{payload_b64}.{_b64url_encode(sig)}"

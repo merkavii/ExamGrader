@@ -26,6 +26,7 @@ class UserORM(Base):
     plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ai_usage_month: Mapped[str | None] = mapped_column(String, nullable=True)
     ai_questions_used_this_month: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 

@@ -4,132 +4,121 @@
 
 import secrets
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, inspect, text
 
 from infrastructure.database.models import Base
 
 
+def _existing_columns(conn, table_name: str) -> set[str]:
+    inspector = inspect(conn)
+    if table_name not in inspector.get_table_names():
+        return set()
+    return {col["name"] for col in inspector.get_columns(table_name)}
+
+
+def _add_column_if_missing(conn, table: str, cols: set[str], name: str, ddl: str) -> None:
+    if name not in cols:
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+        cols.add(name)
+
+
 def run_migrations(engine: Engine) -> None:
-    """Create missing tables and safely add new columns/indexes on SQLite."""
+    """Create missing tables and safely add new columns/indexes on SQLite & PostgreSQL."""
     Base.metadata.create_all(bind=engine)
 
-    if engine.dialect.name != "sqlite":
+    dialect = engine.dialect.name
+    if dialect not in {"sqlite", "postgresql"}:
         return
 
+    dt_type = "DATETIME" if dialect == "sqlite" else "TIMESTAMP"
+    bool_false = "0" if dialect == "sqlite" else "FALSE"
+
     with engine.begin() as conn:
-        user_cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()
-        }
-        if "plan" not in user_cols:
-            conn.execute(text("ALTER TABLE users ADD COLUMN plan VARCHAR NOT NULL DEFAULT 'free'"))
-        if "plan_expires_at" not in user_cols:
-            conn.execute(text("ALTER TABLE users ADD COLUMN plan_expires_at DATETIME"))
-        if "ai_usage_month" not in user_cols:
-            conn.execute(text("ALTER TABLE users ADD COLUMN ai_usage_month VARCHAR"))
-        if "ai_questions_used_this_month" not in user_cols:
-            conn.execute(
-                text("ALTER TABLE users ADD COLUMN ai_questions_used_this_month INTEGER NOT NULL DEFAULT 0")
+        user_cols = _existing_columns(conn, "users")
+        if user_cols:
+            _add_column_if_missing(conn, "users", user_cols, "plan", "VARCHAR NOT NULL DEFAULT 'free'")
+            _add_column_if_missing(conn, "users", user_cols, "plan_expires_at", dt_type)
+            _add_column_if_missing(conn, "users", user_cols, "ai_usage_month", "VARCHAR")
+            _add_column_if_missing(
+                conn, "users", user_cols, "ai_questions_used_this_month", "INTEGER NOT NULL DEFAULT 0"
+            )
+            _add_column_if_missing(
+                conn, "users", user_cols, "token_version", "INTEGER NOT NULL DEFAULT 0"
             )
 
-        exam_cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(exams)")).fetchall()
-        }
-        if "owner_teacher_id" not in exam_cols:
-            conn.execute(text("ALTER TABLE exams ADD COLUMN owner_teacher_id VARCHAR"))
-        if "target_class_id" not in exam_cols:
-            conn.execute(text("ALTER TABLE exams ADD COLUMN target_class_id VARCHAR"))
-        if "duration_minutes" not in exam_cols:
-            conn.execute(text("ALTER TABLE exams ADD COLUMN duration_minutes INTEGER"))
-        if "starts_at" not in exam_cols:
-            conn.execute(text("ALTER TABLE exams ADD COLUMN starts_at DATETIME"))
-        if "ends_at" not in exam_cols:
-            conn.execute(text("ALTER TABLE exams ADD COLUMN ends_at DATETIME"))
-        if "share_token" not in exam_cols:
-            conn.execute(text("ALTER TABLE exams ADD COLUMN share_token VARCHAR"))
-        if "access_password_hash" not in exam_cols:
-            conn.execute(text("ALTER TABLE exams ADD COLUMN access_password_hash VARCHAR"))
-        if "auto_grade_and_publish" not in exam_cols:
-            conn.execute(
-                text("ALTER TABLE exams ADD COLUMN auto_grade_and_publish BOOLEAN NOT NULL DEFAULT 0")
+        exam_cols = _existing_columns(conn, "exams")
+        if exam_cols:
+            _add_column_if_missing(conn, "exams", exam_cols, "owner_teacher_id", "VARCHAR")
+            _add_column_if_missing(conn, "exams", exam_cols, "target_class_id", "VARCHAR")
+            _add_column_if_missing(conn, "exams", exam_cols, "duration_minutes", "INTEGER")
+            _add_column_if_missing(conn, "exams", exam_cols, "starts_at", dt_type)
+            _add_column_if_missing(conn, "exams", exam_cols, "ends_at", dt_type)
+            _add_column_if_missing(conn, "exams", exam_cols, "share_token", "VARCHAR")
+            _add_column_if_missing(conn, "exams", exam_cols, "access_password_hash", "VARCHAR")
+            _add_column_if_missing(
+                conn, "exams", exam_cols, "auto_grade_and_publish", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
             )
-        if "results_published" not in exam_cols:
-            conn.execute(
-                text("ALTER TABLE exams ADD COLUMN results_published BOOLEAN NOT NULL DEFAULT 0")
+            _add_column_if_missing(
+                conn, "exams", exam_cols, "results_published", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
             )
-        if "allow_student_photo_upload" not in exam_cols:
-            conn.execute(
-                text("ALTER TABLE exams ADD COLUMN allow_student_photo_upload BOOLEAN NOT NULL DEFAULT 0")
+            _add_column_if_missing(
+                conn, "exams", exam_cols, "allow_student_photo_upload", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
             )
-        if "is_deleted" not in exam_cols:
-            conn.execute(text("ALTER TABLE exams ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0"))
-
-        # ? برای آزمون‌های قدیمی بدون share_token یک توکن یکتا تولید می‌کنیم
-        missing_tokens = conn.execute(
-            text("SELECT id FROM exams WHERE share_token IS NULL OR share_token = ''")
-        ).fetchall()
-        for (exam_id,) in missing_tokens:
-            conn.execute(
-                text("UPDATE exams SET share_token = :tok WHERE id = :eid"),
-                {"tok": secrets.token_urlsafe(8), "eid": exam_id},
+            _add_column_if_missing(
+                conn, "exams", exam_cols, "is_deleted", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
             )
-        conn.execute(
-            text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS uq_exams_share_token_idx "
-                "ON exams (share_token)"
-            )
-        )
 
-        class_cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(classes)")).fetchall()
-        }
-        if "owner_teacher_id" not in class_cols:
-            conn.execute(text("ALTER TABLE classes ADD COLUMN owner_teacher_id VARCHAR"))
-
-        student_cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(students)")).fetchall()
-        }
-        if "user_id" not in student_cols:
-            conn.execute(text("ALTER TABLE students ADD COLUMN user_id VARCHAR"))
-        if "username" not in student_cols:
-            conn.execute(text("ALTER TABLE students ADD COLUMN username VARCHAR"))
-
-        q_cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(questions)")).fetchall()
-        }
-        if "image" not in q_cols:
-            conn.execute(text("ALTER TABLE questions ADD COLUMN image JSON"))
-
-        cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(student_answers)")).fetchall()
-        }
-        if "image_quality" not in cols:
-            conn.execute(text("ALTER TABLE student_answers ADD COLUMN image_quality FLOAT"))
-        if "extracted_text" not in cols:
-            conn.execute(text("ALTER TABLE student_answers ADD COLUMN extracted_text VARCHAR"))
-        if "source_metadata" not in cols:
-            conn.execute(text("ALTER TABLE student_answers ADD COLUMN source_metadata JSON"))
-
-        conn.execute(
-            text(
-                """
-                DELETE FROM student_answers
-                WHERE rowid NOT IN (
-                    SELECT MAX(rowid)
-                    FROM student_answers
-                    GROUP BY exam_id, student_id, question_id
+            # ? برای آزمون‌های قدیمی بدون share_token یک توکن یکتا تولید می‌کنیم
+            missing_tokens = conn.execute(
+                text("SELECT id FROM exams WHERE share_token IS NULL OR share_token = ''")
+            ).fetchall()
+            for (exam_id,) in missing_tokens:
+                conn.execute(
+                    text("UPDATE exams SET share_token = :tok WHERE id = :eid"),
+                    {"tok": secrets.token_urlsafe(8), "eid": exam_id},
                 )
-                """
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_exams_share_token_idx "
+                    "ON exams (share_token)"
+                )
             )
-        )
-        conn.execute(
-            text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS uq_student_answer_triple_idx "
-                "ON student_answers (exam_id, student_id, question_id)"
+
+        class_cols = _existing_columns(conn, "classes")
+        if class_cols:
+            _add_column_if_missing(conn, "classes", class_cols, "owner_teacher_id", "VARCHAR")
+
+        student_cols = _existing_columns(conn, "students")
+        if student_cols:
+            _add_column_if_missing(conn, "students", student_cols, "user_id", "VARCHAR")
+            _add_column_if_missing(conn, "students", student_cols, "username", "VARCHAR")
+
+        q_cols = _existing_columns(conn, "questions")
+        if q_cols:
+            _add_column_if_missing(conn, "questions", q_cols, "image", "JSON")
+
+        ans_cols = _existing_columns(conn, "student_answers")
+        if ans_cols:
+            _add_column_if_missing(conn, "student_answers", ans_cols, "image_quality", "FLOAT")
+            _add_column_if_missing(conn, "student_answers", ans_cols, "extracted_text", "VARCHAR")
+            _add_column_if_missing(conn, "student_answers", ans_cols, "source_metadata", "JSON")
+
+            if dialect == "sqlite":
+                conn.execute(
+                    text(
+                        """
+                        DELETE FROM student_answers
+                        WHERE rowid NOT IN (
+                            SELECT MAX(rowid)
+                            FROM student_answers
+                            GROUP BY exam_id, student_id, question_id
+                        )
+                        """
+                    )
+                )
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_student_answer_triple_idx "
+                    "ON student_answers (exam_id, student_id, question_id)"
+                )
             )
-        )

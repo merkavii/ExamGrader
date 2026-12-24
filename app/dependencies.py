@@ -124,6 +124,8 @@ def get_optional_current_user(
     user = user_repository.get_by_id(payload["sub"])
     if not user:
         raise HTTPException(status_code=401, detail="کاربر یافت نشد.")
+    if int(payload.get("tv", 0)) != int(getattr(user, "token_version", 0)):
+        raise HTTPException(status_code=401, detail="نشست شما منقضی یا خارج شده است.")
     return user
 
 
@@ -154,7 +156,12 @@ def require_student(
 def require_teacher_if_authenticated(
     user: Annotated[UserProfile | None, Depends(get_optional_current_user)],
 ) -> UserProfile | None:
-    if user is not None and user.role != UserRole.TEACHER:
+    settings = get_settings()
+    if user is None:
+        if settings.environment == "production" or settings.require_teacher_auth:
+            raise HTTPException(status_code=401, detail="احراز هویت معلم الزامی است.")
+        return None
+    if user.role != UserRole.TEACHER:
         raise HTTPException(status_code=403, detail="دانش‌آموز به پنل معلم دسترسی ندارد.")
     return user
 
@@ -185,6 +192,14 @@ def get_grading_orchestrator(
     )
 
 
+def get_confidence_engine() -> ConfidenceEngine:
+    settings = get_settings()
+    return ConfidenceEngine(
+        auto_accept_threshold=settings.confidence_auto_accept_threshold,
+        review_threshold=settings.confidence_review_threshold,
+    )
+
+
 def get_grading_service(
     exam_repository: ExamRepositoryDep,
     student_repository: StudentRepositoryDep,
@@ -192,18 +207,13 @@ def get_grading_service(
     grade_result_repository: GradeResultRepositoryDep,
     orchestrator: Annotated[GradingOrchestrator, Depends(get_grading_orchestrator)],
 ) -> GradingService:
-    settings = get_settings()
-    confidence_engine = ConfidenceEngine(
-        auto_accept_threshold=settings.confidence_auto_accept_threshold,
-        review_threshold=settings.confidence_review_threshold,
-    )
     return GradingService(
         exam_repository=exam_repository,
         student_repository=student_repository,
         student_answer_repository=student_answer_repository,
         grade_result_repository=grade_result_repository,
         orchestrator=orchestrator,
-        confidence_engine=confidence_engine,
+        confidence_engine=get_confidence_engine(),
     )
 
 

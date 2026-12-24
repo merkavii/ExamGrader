@@ -38,6 +38,7 @@ def user_from_orm(orm_user: UserORM) -> UserProfile:
         plan_expires_at=getattr(orm_user, "plan_expires_at", None),
         ai_usage_month=getattr(orm_user, "ai_usage_month", None),
         ai_questions_used_this_month=int(getattr(orm_user, "ai_questions_used_this_month", 0) or 0),
+        token_version=int(getattr(orm_user, "token_version", 0) or 0),
         created_at=orm_user.created_at,
     )
 

@@ -16,6 +16,7 @@ from app.dependencies import (
     SchoolClassRepositoryDep,
     TeacherOrLegacyDep,
 )
+from app.routers.subscription import ensure_active_exam_limit
 from app.schemas import (
     ExamCreateRequest,
     ExamPublishRequest,
@@ -58,6 +59,9 @@ def create_exam(
         raise HTTPException(status_code=404, detail="کلاس انتخاب‌شده یافت نشد.")
     if request.starts_at and request.ends_at and request.ends_at <= request.starts_at:
         raise HTTPException(status_code=400, detail="تاریخ پایان آزمون باید بعد از تاریخ شروع باشد.")
+    if current_teacher is not None:
+        existing_exams = exam_repository.list_all(teacher_id=current_teacher.id)
+        ensure_active_exam_limit(current_teacher, len(existing_exams))
 
     exam = Exam(
         title=request.title.strip(),

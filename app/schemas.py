@@ -38,6 +38,23 @@ class ProfileUpdateRequest(BaseModel):
     bio: str | None = None
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=6)
+
+
+class GradeJobResponse(BaseModel):
+    job_id: str
+    exam_id: str
+    status: str  # "queued" | "running" | "completed" | "failed"
+    total_students: int = 0
+    completed_students: int = 0
+    failed_students: int = 0
+    error: str | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
 class ConnectionRequestBody(BaseModel):
     identifier: str = Field(min_length=1)  # @username or 6-8 digit code
 

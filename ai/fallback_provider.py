@@ -5,29 +5,53 @@
 # ? سهمیه‌اش تمام شده بود یا خطا داد، به‌صورت خودکار سراغ سرویس بعدی می‌رود.
 
 from collections.abc import Sequence
+import logging
+import time
 
 from ai.llm_client import LLMClient
 from ai.ollama_provider import OllamaProvider
 from ai.providers import GeminiProvider, OpenAICompatibleProvider
 from config.settings import Settings
 
+logger = logging.getLogger(__name__)
+
 
 class FallbackLLMClient(LLMClient):
     def __init__(self, providers: Sequence[tuple[str, LLMClient]]) -> None:
         self._providers = list(providers)
+        self.last_provider_used: str | None = None
 
     def complete(self, prompt: str) -> str:
         if not self._providers:
             raise ConnectionError("هیچ سرویس هوش مصنوعی فعالی تنظیم نشده است.")
 
         last_error: Exception | None = None
-        for _, client in self._providers:
+        for label, client in self._providers:
+            started = time.perf_counter()
             try:
-                return client.complete(prompt)
+                response = client.complete(prompt)
+                elapsed_ms = int((time.perf_counter() - started) * 1000)
+                self.last_provider_used = label
+                logger.info(
+                    "LLM completion succeeded provider=%s latency_ms=%d chars=%d",
+                    label,
+                    elapsed_ms,
+                    len(response),
+                )
+                return response
             except Exception as error:
+                elapsed_ms = int((time.perf_counter() - started) * 1000)
                 last_error = error
+                logger.warning(
+                    "LLM provider failed provider=%s latency_ms=%d error_type=%s error=%s",
+                    label,
+                    elapsed_ms,
+                    type(error).__name__,
+                    str(error)[:240],
+                )
                 continue
 
+        logger.error("All LLM providers failed (count=%d)", len(self._providers))
         if last_error is not None:
             raise last_error
         raise ConnectionError("تمام سرویس‌های هوش مصنوعی در دسترس نبودند.")

@@ -10,6 +10,7 @@ from app.dependencies import (
     StudentRepositoryDep,
     TeacherOrLegacyDep,
 )
+from app.routers.subscription import ensure_class_limit
 from app.schemas import (
     ClassStudentAssignRequest,
     SchoolClassCreateRequest,
@@ -36,6 +37,9 @@ def create_class(
     class_repository: SchoolClassRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> SchoolClass:
+    if current_teacher is not None:
+        existing_classes = class_repository.list_all(teacher_id=current_teacher.id)
+        ensure_class_limit(current_teacher, len(existing_classes))
     school_class = SchoolClass(
         name=request.name,
         academic_year=request.academic_year,
