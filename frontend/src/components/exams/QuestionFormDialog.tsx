@@ -96,8 +96,29 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
       : "0"
   );
   const [numericUnit, setNumericUnit] = useState(question?.correct_answer.unit ?? "");
-  // Short Answer
+  // Short Answer / Fill in blank
   const [shortAnswerText, setShortAnswerText] = useState(question?.correct_answer.text ?? "");
+  const [shortAnswerMode, setShortAnswerMode] = useState<"strict" | "partial">(
+    question?.correct_answer.short_answer_mode === "strict" ? "strict" : "partial"
+  );
+  const [alternatives, setAlternatives] = useState<Array<{ text: string; score_ratio: string }>>(
+    question?.correct_answer.accepted_alternatives?.map((a) => ({
+      text: a.text,
+      score_ratio: String(Math.round(a.score_ratio * 100)),
+    })) ?? []
+  );
+  // Matching
+  const [matchingPairs, setMatchingPairs] = useState<Array<{ left: string; right: string }>>(
+    question?.correct_answer.matching_pairs
+      ? Object.entries(question.correct_answer.matching_pairs).map(([left, right]) => ({
+          left,
+          right,
+        }))
+      : [
+          { left: "", right: "" },
+          { left: "", right: "" },
+        ]
+  );
   // Essay
   const [essayRef, setEssayRef] = useState(question?.correct_answer.essay_reference ?? "");
   const [criteria, setCriteria] = useState<Array<{ description: string; points: string }>>(
@@ -129,6 +150,26 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
     );
     setNumericUnit(question?.correct_answer.unit ?? "");
     setShortAnswerText(question?.correct_answer.text ?? "");
+    setShortAnswerMode(
+      question?.correct_answer.short_answer_mode === "strict" ? "strict" : "partial"
+    );
+    setAlternatives(
+      question?.correct_answer.accepted_alternatives?.map((a) => ({
+        text: a.text,
+        score_ratio: String(Math.round(a.score_ratio * 100)),
+      })) ?? []
+    );
+    setMatchingPairs(
+      question?.correct_answer.matching_pairs
+        ? Object.entries(question.correct_answer.matching_pairs).map(([left, right]) => ({
+            left,
+            right,
+          }))
+        : [
+            { left: "", right: "" },
+            { left: "", right: "" },
+          ]
+    );
     setEssayRef(question?.correct_answer.essay_reference ?? "");
     setCriteria(
       question?.rubric?.criteria.map((c) => ({
@@ -311,12 +352,38 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
         numeric_value: numVal,
         unit: numericUnit.trim() || null,
       };
-    } else if (questionType === "short_answer") {
+    } else if (questionType === "short_answer" || questionType === "fill_in_blank") {
       if (!shortAnswerText.trim()) {
-        toast.error("پاسخ مرجع کوتاه را وارد کنید");
+        toast.error(
+          questionType === "fill_in_blank"
+            ? "پاسخ صحیح جای خالی را وارد کنید"
+            : "پاسخ مرجع کوتاه را وارد کنید"
+        );
         return;
       }
-      payload.correct_answer = { text: shortAnswerText.trim() };
+      const cleanAlts = alternatives
+        .map((a) => ({
+          text: a.text.trim(),
+          score_ratio: Math.max(0, Math.min(1, (Number(a.score_ratio) || 0) / 100)),
+        }))
+        .filter((a) => a.text.length > 0);
+      payload.correct_answer = {
+        text: shortAnswerText.trim(),
+        short_answer_mode: shortAnswerMode,
+        accepted_alternatives: cleanAlts.length > 0 ? cleanAlts : undefined,
+      };
+    } else if (questionType === "matching") {
+      const pairObj: Record<string, string> = {};
+      for (const row of matchingPairs) {
+        const l = row.left.trim();
+        const r = row.right.trim();
+        if (l && r) pairObj[l] = r;
+      }
+      if (Object.keys(pairObj).length < 2) {
+        toast.error("سؤال وصل‌کردنی باید حداقل ۲ جفت کامل داشته باشد");
+        return;
+      }
+      payload.correct_answer = { matching_pairs: pairObj };
     } else if (questionType === "essay") {
       const cleanCriteria = criteria
         .map((c) => ({ description: c.description.trim(), points: Number(c.points) }))
@@ -627,14 +694,168 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
             </div>
           )}
 
-          {questionType === "short_answer" && (
-            <div className="space-y-1.5">
-              <Label>پاسخ مرجع کوتاه</Label>
-              <Input
-                value={shortAnswerText}
-                onChange={(e) => setShortAnswerText(e.target.value)}
-                required
-              />
+          {(questionType === "short_answer" || questionType === "fill_in_blank") && (
+            <div className="space-y-3 rounded-md border p-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>
+                    {questionType === "fill_in_blank"
+                      ? "پاسخ صحیح جای خالی (چند جای خالی را با | جدا کنید)"
+                      : "پاسخ مرجع کوتاه"}
+                  </Label>
+                  <Input
+                    value={shortAnswerText}
+                    placeholder={
+                      questionType === "fill_in_blank"
+                        ? "مثلاً تهران | ایران"
+                        : "مثلاً <class 'float'>"
+                    }
+                    onChange={(e) => setShortAnswerText(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>روش تصحیح</Label>
+                  <Select
+                    value={shortAnswerMode}
+                    onValueChange={(v) => setShortAnswerMode(v as "strict" | "partial")}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="partial">
+                        مفهومی با نمره جزئی (پاسخ ناقص نمره جزئی بگیرد / غلط املایی بازبینی شود)
+                      </SelectItem>
+                      <SelectItem value="strict">
+                        سخت‌گیرانه (مناسب خروجی دقیق کد و سینتکس)
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t pt-2.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs text-muted-foreground">
+                    پاسخ‌های جایگزین / جزئی دلخواه (اختیاری)
+                  </Label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    onClick={() =>
+                      setAlternatives((prev) => [...prev, { text: "", score_ratio: "70" }])
+                    }
+                  >
+                    <Plus className="h-3 w-3" />
+                    افزودن پاسخ جایگزین
+                  </Button>
+                </div>
+                {alternatives.map((alt, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <Input
+                      className="flex-1"
+                      placeholder="مثلاً float"
+                      value={alt.text}
+                      onChange={(e) =>
+                        setAlternatives((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, text: e.target.value } : item
+                          )
+                        )
+                      }
+                    />
+                    <Input
+                      className="w-24"
+                      type="number"
+                      min={0}
+                      max={100}
+                      placeholder="درصد"
+                      value={alt.score_ratio}
+                      onChange={(e) =>
+                        setAlternatives((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, score_ratio: e.target.value } : item
+                          )
+                        )
+                      }
+                    />
+                    <span className="text-xs text-muted-foreground">٪</span>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      onClick={() =>
+                        setAlternatives((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {questionType === "matching" && (
+            <div className="space-y-2 rounded-md border p-3">
+              <div className="flex items-center justify-between">
+                <Label>جفت‌های صحیح وصل‌کردنی</Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setMatchingPairs((prev) => [...prev, { left: "", right: "" }])
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  افزودن جفت
+                </Button>
+              </div>
+              {matchingPairs.map((pair, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <Input
+                    className="flex-1"
+                    placeholder="عبارت سمت راست (مثلاً پایتخت ایران)"
+                    value={pair.left}
+                    onChange={(e) =>
+                      setMatchingPairs((prev) =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, left: e.target.value } : item
+                        )
+                      )
+                    }
+                  />
+                  <span className="text-xs text-muted-foreground">←</span>
+                  <Input
+                    className="flex-1"
+                    placeholder="پاسخ متناظر (مثلاً تهران)"
+                    value={pair.right}
+                    onChange={(e) =>
+                      setMatchingPairs((prev) =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, right: e.target.value } : item
+                        )
+                      )
+                    }
+                  />
+                  {matchingPairs.length > 2 && (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      onClick={() =>
+                        setMatchingPairs((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  )}
+                </div>
+              ))}
             </div>
           )}
 

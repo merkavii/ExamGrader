@@ -8,7 +8,8 @@ from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from ai.exam_assistant import AIExamAssistant
-from ai.ollama_provider import OllamaProvider
+from ai.fallback_provider import build_default_llm_client
+from ai.llm_client import LLMClient
 from analytics.class_analytics import ClassAnalyticsService
 from analytics.student_analytics import StudentAnalyticsService
 from confidence.confidence_engine import ConfidenceEngine
@@ -169,17 +170,12 @@ TeacherOrLegacyDep = Annotated[
 ]
 
 
-def get_llm_client() -> OllamaProvider:
-    settings = get_settings()
-    return OllamaProvider(
-        model=settings.ollama_model,
-        base_url=settings.ollama_base_url,
-        timeout_seconds=settings.ollama_timeout_seconds,
-    )
+def get_llm_client() -> LLMClient:
+    return build_default_llm_client(get_settings())
 
 
 def get_grading_orchestrator(
-    llm_client: Annotated[OllamaProvider, Depends(get_llm_client)],
+    llm_client: Annotated[LLMClient, Depends(get_llm_client)],
 ) -> GradingOrchestrator:
     settings = get_settings()
     return GradingOrchestrator(
@@ -261,7 +257,7 @@ OCRClientDep = Annotated[OCRClient, Depends(get_ocr_client)]
 
 
 def get_ai_exam_assistant(
-    llm_client: Annotated[OllamaProvider, Depends(get_llm_client)],
+    llm_client: Annotated[LLMClient, Depends(get_llm_client)],
 ) -> AIExamAssistant:
     return AIExamAssistant(llm_client=llm_client)
 

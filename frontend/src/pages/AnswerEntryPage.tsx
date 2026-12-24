@@ -25,6 +25,7 @@ import {
   useExtractAnswersFromImage,
   useExtractAnswersFromPdf,
   useExtractAnswersWithAi,
+  useExtractAnswersWithAiMulti,
   useStudentAnswers,
   useSubmitAnswers,
 } from "@/hooks/useSheets";
@@ -39,6 +40,7 @@ export function AnswerEntryPage() {
   const gradeSheet = useGradeSingleSheet(examId!, studentId!);
   const extractFromImage = useExtractAnswersFromImage(examId!, studentId!);
   const extractWithAi = useExtractAnswersWithAi(examId!, studentId!);
+  const extractWithAiMulti = useExtractAnswersWithAiMulti(examId!, studentId!);
   const extractFromPdf = useExtractAnswersFromPdf(examId!, studentId!);
   const navigate = useNavigate();
 
@@ -46,13 +48,13 @@ export function AnswerEntryPage() {
   const [extractionHints, setExtractionHints] = useState<Record<string, ExtractedAnswer>>({});
   const [activeSource, setActiveSource] = useState<AnswerSource>("manual");
   const [imageQualityScore, setImageQualityScore] = useState<number | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
 
   useEffect(() => {
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrls.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [previewUrl]);
+  }, [previewUrls]);
 
   useEffect(() => {
     if (!existingAnswers) return;
@@ -131,9 +133,15 @@ export function AnswerEntryPage() {
     }
   };
 
+  const replacePreviews = (files: File[]) => {
+    setPreviewUrls((prev) => {
+      prev.forEach((u) => URL.revokeObjectURL(u));
+      return files.map((f) => URL.createObjectURL(f));
+    });
+  };
+
   const handleImageSelected = (file: File) => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(URL.createObjectURL(file));
+    replacePreviews([file]);
 
     extractFromImage.mutate(file, {
       onSuccess: (result) =>
@@ -147,26 +155,33 @@ export function AnswerEntryPage() {
     });
   };
 
-  const handleAiImageSelected = (file: File) => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(URL.createObjectURL(file));
+  const handleAiImagesSelected = (files: File[]) => {
+    if (files.length === 0) return;
+    replacePreviews(files);
 
-    extractWithAi.mutate(file, {
-      onSuccess: (result) =>
-        applyExtractionResult(
-          result.extracted_answers,
-          result.image_quality_score,
-          result.quality_issues,
-          "image"
-        ),
-      onError: (err) =>
-        toast.error(err instanceof ApiError ? err.detail : "خطا در استخراج هوشمند دست‌خط"),
-    });
+    const onSuccess = (result: {
+      extracted_answers: ExtractedAnswer[];
+      image_quality_score: number;
+      quality_issues: string[];
+    }) =>
+      applyExtractionResult(
+        result.extracted_answers,
+        result.image_quality_score,
+        result.quality_issues,
+        "image"
+      );
+    const onError = (err: unknown) =>
+      toast.error(err instanceof ApiError ? err.detail : "خطا در استخراج هوشمند دست‌خط");
+
+    if (files.length === 1) {
+      extractWithAi.mutate(files[0], { onSuccess, onError });
+    } else {
+      extractWithAiMulti.mutate(files, { onSuccess, onError });
+    }
   };
 
   const handlePdfSelected = (file: File) => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(null);
+    replacePreviews([]);
 
     extractFromPdf.mutate(file, {
       onSuccess: (result) => {
@@ -240,33 +255,42 @@ export function AnswerEntryPage() {
       />
 
       <SheetUploadSection
-        onAiImageSelected={handleAiImageSelected}
+        onAiImagesSelected={handleAiImagesSelected}
         onImageSelected={handleImageSelected}
         onPdfSelected={handlePdfSelected}
-        isAiPending={extractWithAi.isPending}
+        isAiPending={extractWithAi.isPending || extractWithAiMulti.isPending}
         isImagePending={extractFromImage.isPending}
         isPdfPending={extractFromPdf.isPending}
       />
 
-      <div className={previewUrl ? "grid grid-cols-1 gap-6 lg:grid-cols-12" : ""}>
-        {previewUrl && (
+      <div className={previewUrls.length > 0 ? "grid grid-cols-1 gap-6 lg:grid-cols-12" : ""}>
+        {previewUrls.length > 0 && (
           <div className="lg:col-span-5">
             <Card className="sticky top-4">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm">پیش‌نمایش برگه آپلودشده</CardTitle>
+                <CardTitle className="text-sm">
+                  پیش‌نمایش برگه‌های آپلودشده ({previewUrls.length} صفحه)
+                </CardTitle>
               </CardHeader>
-              <CardContent>
-                <img
-                  src={previewUrl}
-                  alt="پیش‌نمایش برگه پاسخ"
-                  className="max-h-[70vh] w-full rounded-md border object-contain"
-                />
+              <CardContent className="space-y-3">
+                {previewUrls.map((url, idx) => (
+                  <div key={url} className="space-y-1">
+                    {previewUrls.length > 1 && (
+                      <p className="text-[11px] text-muted-foreground">صفحه {idx + 1}</p>
+                    )}
+                    <img
+                      src={url}
+                      alt={`پیش‌نمایش صفحه ${idx + 1}`}
+                      className="max-h-[60vh] w-full rounded-md border object-contain"
+                    />
+                  </div>
+                ))}
               </CardContent>
             </Card>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className={previewUrl ? "space-y-4 lg:col-span-7" : "mx-auto max-w-2xl space-y-4"}>
+        <form onSubmit={handleSubmit} className={previewUrls.length > 0 ? "space-y-4 lg:col-span-7" : "mx-auto max-w-2xl space-y-4"}>
           {exam.questions.map((question, index) => (
             <Card key={question.id}>
               <CardHeader className="pb-2">
@@ -400,13 +424,51 @@ function QuestionAnswerInput({
       );
 
     case "short_answer":
+    case "fill_in_blank":
       return (
         <Input
-          placeholder="بدون پاسخ"
+          placeholder={
+            question.question_type === "fill_in_blank"
+              ? "پاسخ جای خالی (چندتایی با | جدا شود)"
+              : "بدون پاسخ"
+          }
           value={value.text ?? ""}
           onChange={(e) => onChange({ text: e.target.value })}
         />
       );
+
+    case "matching": {
+      const pairs = question.correct_answer.matching_pairs ?? {};
+      const leftItems = Object.keys(pairs);
+      const rightItems = Array.from(new Set(Object.values(pairs)));
+      const currentMap = value.matching_pairs ?? {};
+      return (
+        <div className="space-y-2 rounded-md border p-3">
+          {leftItems.map((left) => (
+            <div key={left} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="font-medium">{left}</span>
+              <select
+                value={currentMap[left] ?? ""}
+                onChange={(e) => {
+                  const nextMap = { ...currentMap };
+                  if (e.target.value) nextMap[left] = e.target.value;
+                  else delete nextMap[left];
+                  onChange({ matching_pairs: nextMap });
+                }}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs sm:w-48"
+              >
+                <option value="">انتخاب کنید...</option>
+                {rightItems.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      );
+    }
 
     case "essay":
       return (
@@ -424,14 +486,14 @@ function QuestionAnswerInput({
 }
 
 function SheetUploadSection({
-  onAiImageSelected,
+  onAiImagesSelected,
   onImageSelected,
   onPdfSelected,
   isAiPending,
   isImagePending,
   isPdfPending,
 }: {
-  onAiImageSelected: (file: File) => void;
+  onAiImagesSelected: (files: File[]) => void;
   onImageSelected: (file: File) => void;
   onPdfSelected: (file: File) => void;
   isAiPending: boolean;
@@ -444,8 +506,8 @@ function SheetUploadSection({
   const busy = isAiPending || isImagePending || isPdfPending;
 
   const handleAiChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) onAiImageSelected(file);
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length > 0) onAiImagesSelected(files);
     e.target.value = "";
   };
 
@@ -477,7 +539,7 @@ function SheetUploadSection({
           ref={aiInputRef}
           type="file"
           accept="image/*"
-          capture="environment"
+          multiple
           className="hidden"
           onChange={handleAiChange}
         />
@@ -502,7 +564,7 @@ function SheetUploadSection({
             disabled={busy}
           >
             <Sparkles className="h-4 w-4" />
-            {isAiPending ? "در حال خواندن دست‌خط با AI..." : "استخراج هوشمند دست‌خط با AI"}
+            {isAiPending ? "در حال خواندن برگه‌ها با AI..." : "استخراج هوشمند دست‌خط (۱ یا چند صفحه)"}
           </Button>
           <Button
             type="button"

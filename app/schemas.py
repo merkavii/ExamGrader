@@ -222,6 +222,8 @@ class SanitizedQuestionResponse(BaseModel):
     max_score: float
     options: list[str] | None = None
     unit: str | None = None
+    matching_left_items: list[str] | None = None
+    matching_right_items: list[str] | None = None
     image: QuestionImage | None = None
     topic: str | None = None
 

@@ -225,3 +225,75 @@ def extract_exam_sheet_with_gemini(
         quality_issues=issues,
         extracted_answers=extracted,
     )
+
+
+def extract_exam_sheet_multi_with_gemini(
+    pages: list[tuple[bytes, str | None]],
+    questions: list[Question],
+    settings: Settings | None = None,
+) -> AnswerSheetExtractionResult:
+    """Extract and merge answers across multiple exam sheet photos (2–N pages)."""
+    if not pages:
+        raise GeminiVisionError("حداقل یک تصویر برای استخراج لازم است.")
+    if len(pages) == 1:
+        return extract_exam_sheet_with_gemini(
+            image_bytes=pages[0][0],
+            questions=questions,
+            mime_type=pages[0][1],
+            settings=settings,
+        )
+
+    best_by_q: dict[str, ExtractedAnswer] = {}
+    qualities: list[float] = []
+    issues: list[str] = []
+    errors: list[str] = []
+
+    for idx, (img_bytes, mime) in enumerate(pages, start=1):
+        try:
+            page_res = extract_exam_sheet_with_gemini(
+                image_bytes=img_bytes,
+                questions=questions,
+                mime_type=mime,
+                settings=settings,
+            )
+            qualities.append(page_res.image_quality_score)
+            for iss in page_res.quality_issues:
+                tagged = f"صفحه {idx}: {iss}"
+                if tagged not in issues:
+                    issues.append(tagged)
+            for ans in page_res.extracted_answers:
+                if not ans.raw_text.strip():
+                    continue
+                prev = best_by_q.get(ans.question_id)
+                if prev is None or ans.extraction_confidence > prev.extraction_confidence:
+                    best_by_q[ans.question_id] = ans
+        except GeminiVisionError as err:
+            errors.append(f"صفحه {idx}: {err}")
+
+    if not qualities and errors:
+        raise GeminiVisionError("؛ ".join(errors))
+    if errors:
+        issues.extend(errors)
+
+    avg_quality = round(sum(qualities) / len(qualities), 2) if qualities else 0.0
+    merged: list[ExtractedAnswer] = []
+    for q in questions:
+        found = best_by_q.get(q.id)
+        if found is not None:
+            merged.append(found)
+        else:
+            merged.append(
+                ExtractedAnswer(
+                    question_id=q.id,
+                    raw_text="",
+                    suggested_answer=AnswerContent(),
+                    extraction_confidence=0.0,
+                    image_quality=avg_quality,
+                )
+            )
+
+    return AnswerSheetExtractionResult(
+        image_quality_score=avg_quality,
+        quality_issues=issues,
+        extracted_answers=merged,
+    )

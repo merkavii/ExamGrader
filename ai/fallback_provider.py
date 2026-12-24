@@ -1,0 +1,93 @@
+# * ==============================================================================
+# *                    FallbackLLMClient (Multi-Provider)
+# * ==============================================================================
+# ? لیستی از LLMClientها را به ترتیب اولویت امتحان می‌کند؛ اگر یکی در دسترس نبود،
+# ? سهمیه‌اش تمام شده بود یا خطا داد، به‌صورت خودکار سراغ سرویس بعدی می‌رود.
+
+from collections.abc import Sequence
+
+from ai.llm_client import LLMClient
+from ai.ollama_provider import OllamaProvider
+from ai.providers import GeminiProvider, OpenAICompatibleProvider
+from config.settings import Settings
+
+
+class FallbackLLMClient(LLMClient):
+    def __init__(self, providers: Sequence[tuple[str, LLMClient]]) -> None:
+        self._providers = list(providers)
+
+    def complete(self, prompt: str) -> str:
+        if not self._providers:
+            raise ConnectionError("هیچ سرویس هوش مصنوعی فعالی تنظیم نشده است.")
+
+        last_error: Exception | None = None
+        for _, client in self._providers:
+            try:
+                return client.complete(prompt)
+            except Exception as error:
+                last_error = error
+                continue
+
+        if last_error is not None:
+            raise last_error
+        raise ConnectionError("تمام سرویس‌های هوش مصنوعی در دسترس نبودند.")
+
+
+def build_default_llm_client(settings: Settings) -> LLMClient:
+    """Build priority-ordered LLM client with automatic fallback across active providers."""
+    chain: list[tuple[str, LLMClient]] = []
+
+    if settings.groq_api_key.strip():
+        chain.append(
+            (
+                "groq:qwen/qwen3.8-27b",
+                OpenAICompatibleProvider(
+                    model="qwen/qwen3.8-27b",
+                    api_key=settings.groq_api_key.strip(),
+                    base_url=settings.groq_base_url,
+                    timeout_seconds=settings.cloud_llm_timeout_seconds,
+                ),
+            )
+        )
+
+    if settings.gemini_api_key.strip():
+        chain.append(
+            (
+                "gemini:gemini-flash-lite-latest",
+                GeminiProvider(
+                    model="gemini-flash-lite-latest",
+                    api_key=settings.gemini_api_key.strip(),
+                    base_url=settings.gemini_base_url,
+                    timeout_seconds=settings.cloud_llm_timeout_seconds,
+                ),
+            )
+        )
+
+    if settings.kilo_api_key.strip():
+        chain.append(
+            (
+                "kilo:kilo-auto/free",
+                OpenAICompatibleProvider(
+                    model="kilo-auto/free",
+                    api_key=settings.kilo_api_key.strip(),
+                    base_url=settings.kilo_base_url,
+                    timeout_seconds=settings.cloud_llm_timeout_seconds,
+                ),
+            )
+        )
+
+    # ? همیشه Ollama محلی به‌عنوان آخرین پشتیبان (یا گزینه آفلاین) اضافه می‌شود
+    chain.append(
+        (
+            f"ollama:{settings.ollama_model}",
+            OllamaProvider(
+                model=settings.ollama_model,
+                base_url=settings.ollama_base_url,
+                timeout_seconds=settings.ollama_timeout_seconds,
+            ),
+        )
+    )
+
+    if len(chain) == 1:
+        return chain[0][1]
+    return FallbackLLMClient(chain)

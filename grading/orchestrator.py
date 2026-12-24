@@ -15,6 +15,8 @@ from ai.llm_client import LLMClient
 from grading.base_grader import BaseGrader
 from grading.empty_answer import is_answer_empty
 from grading.graders.essay_grader import EssayGrader
+from grading.graders.fill_in_blank_grader import FillInBlankGrader
+from grading.graders.matching_grader import MatchingGrader
 from grading.graders.multiple_choice_grader import MultipleChoiceGrader
 from grading.graders.numeric_grader import NumericGrader
 from grading.graders.short_answer_grader import ShortAnswerGrader
@@ -44,6 +46,8 @@ class GradingOrchestrator:
             QuestionType.MULTIPLE_CHOICE: MultipleChoiceGrader(),
             QuestionType.TRUE_FALSE: TrueFalseGrader(),
             QuestionType.NUMERIC: NumericGrader(),
+            QuestionType.FILL_IN_BLANK: FillInBlankGrader(),
+            QuestionType.MATCHING: MatchingGrader(),
         }
 
         if llm_client is not None:

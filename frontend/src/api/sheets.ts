@@ -42,6 +42,15 @@ export const sheetsApi = {
     );
   },
 
+  extractWithAiMulti: (examId: string, studentId: string, imageFiles: File[]) => {
+    const formData = new FormData();
+    imageFiles.forEach((file) => formData.append("images", file));
+    return apiUpload<AnswerSheetExtractionResult>(
+      `/exams/${examId}/students/${studentId}/answers/extract-with-ai-multi`,
+      formData
+    );
+  },
+
   extractFromPdf: (examId: string, studentId: string, pdfFile: File) => {
     const formData = new FormData();
     formData.append("pdf", pdfFile);

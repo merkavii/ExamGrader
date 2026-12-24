@@ -49,6 +49,13 @@ export function useExtractAnswersWithAi(examId: string, studentId: string) {
   });
 }
 
+export function useExtractAnswersWithAiMulti(examId: string, studentId: string) {
+  return useMutation({
+    mutationFn: (imageFiles: File[]) =>
+      sheetsApi.extractWithAiMulti(examId, studentId, imageFiles),
+  });
+}
+
 export function useExtractAnswersFromPdf(examId: string, studentId: string) {
   return useMutation({
     mutationFn: (pdfFile: File) => sheetsApi.extractFromPdf(examId, studentId, pdfFile),

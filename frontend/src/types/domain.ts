@@ -28,6 +28,8 @@ export const GRADABLE_QUESTION_TYPES: QuestionType[] = [
   "true_false",
   "numeric",
   "short_answer",
+  "fill_in_blank",
+  "matching",
   "essay",
 ];
 
@@ -39,6 +41,11 @@ export type GradingMethod = "rule_based" | "llm" | "teacher";
 
 // * ------------------------------------ Exam ------------------------------------
 
+export interface AcceptedAlternative {
+  text: string;
+  score_ratio: number;
+}
+
 export interface CorrectAnswer {
   selected_option?: string | null;
   text?: string | null;
@@ -46,6 +53,8 @@ export interface CorrectAnswer {
   unit?: string | null;
   matching_pairs?: Record<string, string> | null;
   essay_reference?: string | null;
+  short_answer_mode?: "strict" | "partial";
+  accepted_alternatives?: AcceptedAlternative[] | null;
 }
 
 export interface RubricCriterion {
@@ -415,6 +424,8 @@ export interface SanitizedQuestion {
   max_score: number;
   options?: string[] | null;
   unit?: string | null;
+  matching_left_items?: string[] | null;
+  matching_right_items?: string[] | null;
   image?: QuestionImage | null;
   topic?: string | null;
 }

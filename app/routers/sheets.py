@@ -26,7 +26,11 @@ from extraction.answer_sheet_extractor import AnswerSheetExtractionResult
 from input.manual.manual_input_handler import build_student_answer_from_manual_input
 from input.pdf.pdf_input_processor import PDFExtractionResult
 from input.validation import InputValidationError, validate_image_upload
-from ocr.gemini_vision_client import GeminiVisionError, extract_exam_sheet_with_gemini
+from ocr.gemini_vision_client import (
+    GeminiVisionError,
+    extract_exam_sheet_multi_with_gemini,
+    extract_exam_sheet_with_gemini,
+)
 
 router = APIRouter(prefix="/exams/{exam_id}/students/{student_id}/answers", tags=["sheets"])
 
@@ -161,6 +165,48 @@ async def extract_answers_with_ai(
             questions=questions,
             mime_type=image.content_type,
         )
+    except GeminiVisionError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+
+
+@router.post("/extract-with-ai-multi", response_model=AnswerSheetExtractionResult)
+async def extract_answers_with_ai_multi(
+    exam_id: str,
+    student_id: str,
+    exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+    images: list[UploadFile] = File(...),
+) -> AnswerSheetExtractionResult:
+    """استخراج و ادغام پاسخ‌های چند صفحه عکس از برگه امتحانی حضوری با Gemini Vision."""
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    _ensure_exam_access(exam, current_teacher)
+    if not student_repository.get_by_id(student_id):
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    questions = exam_repository.list_questions(exam_id)
+    if not questions:
+        raise HTTPException(
+            status_code=400, detail="این آزمون هیچ سؤالی برای استخراج پاسخ ندارد."
+        )
+    if not images:
+        raise HTTPException(status_code=400, detail="حداقل یک تصویر ارسال کنید.")
+    if len(images) > 10:
+        raise HTTPException(status_code=400, detail="حداکثر ۱۰ صفحه تصویر در هر نوبت مجاز است.")
+
+    pages: list[tuple[bytes, str | None]] = []
+    for img in images:
+        raw = await img.read()
+        try:
+            validate_image_upload(raw, content_type=img.content_type, filename=img.filename)
+        except InputValidationError as error:
+            raise HTTPException(status_code=400, detail=f"{img.filename or 'تصویر'}: {error}")
+        pages.append((raw, img.content_type))
+
+    try:
+        return extract_exam_sheet_multi_with_gemini(pages=pages, questions=questions)
     except GeminiVisionError as error:
         raise HTTPException(status_code=503, detail=str(error))
 

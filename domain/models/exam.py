@@ -47,6 +47,13 @@ class QuestionImage(BaseModel):
         return value.strip()
 
 
+class AcceptedAlternative(BaseModel):
+    """پاسخ معادل یا جزئی تعریف‌شده توسط معلم برای سؤالات پاسخ کوتاه / جای خالی."""
+
+    text: str = Field(min_length=1)
+    score_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
+
+
 class CorrectAnswer(BaseModel):
     """
     ? پاسخ صحیح یک سؤال. بسته به question_type فقط بخشی از این فیلدها پر می‌شود.
@@ -64,6 +71,8 @@ class CorrectAnswer(BaseModel):
     unit: str | None = None                       # NUMERIC (optional unit, e.g. "m/s", "kg")
     matching_pairs: dict[str, str] | None = None  # MATCHING -> {"1": "A", "2": "B"}
     essay_reference: str | None = None            # ESSAY -> پاسخ نمونه/مرجع برای LLM
+    short_answer_mode: Literal["strict", "partial"] = "partial"  # SHORT_ANSWER / FILL_IN_BLANK
+    accepted_alternatives: list[AcceptedAlternative] | None = None
 
 
 class Question(BaseModel):

@@ -44,6 +44,11 @@ function formatStudentAnswer(content?: AnswerContent | null): string {
     return `${content.numeric_value}${content.unit ? ` ${content.unit}` : ""}`;
   }
   if (content.text) return content.text;
+  if (content.matching_pairs && Object.keys(content.matching_pairs).length > 0) {
+    return Object.entries(content.matching_pairs)
+      .map(([k, v]) => `${k} → ${v}`)
+      .join("، ");
+  }
   return "بدون پاسخ";
 }
 

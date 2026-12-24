@@ -3,6 +3,7 @@
 # * ==============================================================================
 
 from datetime import datetime, timedelta, timezone
+import random
 import uuid
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
@@ -255,20 +256,30 @@ def unlock_exam_by_link(
         )
     }
 
-    sanitized_questions = [
-        SanitizedQuestionResponse(
-            id=q.id,
-            exam_id=q.exam_id,
-            question_text=q.question_text,
-            question_type=q.question_type,
-            max_score=q.max_score,
-            options=q.options,
-            unit=q.correct_answer.unit,
-            image=q.image,
-            topic=q.topic,
+    sanitized_questions = []
+    for q in exam.questions:
+        left_items: list[str] | None = None
+        right_items: list[str] | None = None
+        if q.question_type.value == "matching" and q.correct_answer.matching_pairs:
+            left_items = list(q.correct_answer.matching_pairs.keys())
+            right_items = list(dict.fromkeys(q.correct_answer.matching_pairs.values()))
+            rng = random.Random(q.id)
+            rng.shuffle(right_items)
+        sanitized_questions.append(
+            SanitizedQuestionResponse(
+                id=q.id,
+                exam_id=q.exam_id,
+                question_text=q.question_text,
+                question_type=q.question_type,
+                max_score=q.max_score,
+                options=q.options,
+                unit=q.correct_answer.unit,
+                matching_left_items=left_items,
+                matching_right_items=right_items,
+                image=q.image,
+                topic=q.topic,
+            )
         )
-        for q in exam.questions
-    ]
 
     return UnlockedExamResponse(
         exam_id=exam.id,

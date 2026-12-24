@@ -289,6 +289,10 @@ function QuestionForm({ examId }: { examId: string }) {
   const [numericUnit, setNumericUnit] = useState("");
   const [essayReference, setEssayReference] = useState("");
   const [rubricRows, setRubricRows] = useState<RubricRow[]>([{ description: "", points: "" }]);
+  const [matchingRows, setMatchingRows] = useState<Array<{ left: string; right: string }>>([
+    { left: "", right: "" },
+    { left: "", right: "" },
+  ]);
   const [questionImage, setQuestionImage] = useState<QuestionImage | null>(null);
 
   const resetForm = () => {
@@ -303,6 +307,10 @@ function QuestionForm({ examId }: { examId: string }) {
     setNumericUnit("");
     setEssayReference("");
     setRubricRows([{ description: "", points: "" }]);
+    setMatchingRows([
+      { left: "", right: "" },
+      { left: "", right: "" },
+    ]);
     setQuestionImage(null);
   };
 
@@ -350,14 +358,29 @@ function QuestionForm({ examId }: { examId: string }) {
         };
         break;
       case "short_answer":
+      case "fill_in_blank":
         payload = {
           question_text: questionText,
-          question_type: "short_answer",
+          question_type: questionType,
           correct_answer: { text: correctText },
           max_score: Number(maxScore),
           topic: topic || undefined,
         };
         break;
+      case "matching": {
+        const pairs: Record<string, string> = {};
+        for (const r of matchingRows) {
+          if (r.left.trim() && r.right.trim()) pairs[r.left.trim()] = r.right.trim();
+        }
+        payload = {
+          question_text: questionText,
+          question_type: "matching",
+          correct_answer: { matching_pairs: pairs },
+          max_score: Number(maxScore),
+          topic: topic || undefined,
+        };
+        break;
+      }
       case "essay":
         payload = {
           question_text: questionText,
@@ -502,10 +525,62 @@ function QuestionForm({ examId }: { examId: string }) {
             </div>
           )}
 
-          {questionType === "short_answer" && (
+          {(questionType === "short_answer" || questionType === "fill_in_blank") && (
             <div className="space-y-2">
-              <Label>پاسخ صحیح</Label>
+              <Label>
+                {questionType === "fill_in_blank"
+                  ? "پاسخ صحیح جای خالی (چندتایی با | جدا شود)"
+                  : "پاسخ صحیح"}
+              </Label>
               <Input value={correctText} onChange={(e) => setCorrectText(e.target.value)} required />
+            </div>
+          )}
+
+          {questionType === "matching" && (
+            <div className="space-y-2">
+              <Label>جفت‌های صحیح وصل‌کردنی</Label>
+              {matchingRows.map((row, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <Input
+                    placeholder="سمت راست"
+                    value={row.left}
+                    onChange={(e) =>
+                      setMatchingRows((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, left: e.target.value } : item))
+                      )
+                    }
+                  />
+                  <span className="text-xs text-muted-foreground">←</span>
+                  <Input
+                    placeholder="متناظر"
+                    value={row.right}
+                    onChange={(e) =>
+                      setMatchingRows((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, right: e.target.value } : item))
+                      )
+                    }
+                  />
+                  {matchingRows.length > 2 && (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setMatchingRows((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMatchingRows((prev) => [...prev, { left: "", right: "" }])}
+              >
+                <Plus className="h-4 w-4" />
+                افزودن جفت
+              </Button>
             </div>
           )}
 

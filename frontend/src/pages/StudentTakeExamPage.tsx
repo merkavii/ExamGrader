@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   useExtractStudentAnswerPhoto,
   useSubmitStudentExam,
@@ -42,8 +43,11 @@ function formatRemainingSeconds(sec: number): string {
 
 export function StudentTakeExamPage() {
   const { shareToken } = useParams<{ shareToken: string }>();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const unlockExam = useUnlockStudentExam();
+  const autoSubmittedRef = useRef(false);
+  const submitLatestRef = useRef<() => void>(() => {});
 
   const [unlocked, setUnlocked] = useState<UnlockedExam | null>(null);
   const [needsPassword, setNeedsPassword] = useState(false);
@@ -51,10 +55,35 @@ export function StudentTakeExamPage() {
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, AnswerContent>>({});
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
 
   const submitExam = useSubmitStudentExam(unlocked?.exam_id ?? "");
   const extractPhoto = useExtractStudentAnswerPhoto(unlocked?.exam_id ?? "");
   const [extractingQid, setExtractingQid] = useState<string | null>(null);
+
+  const draftStorageKey =
+    user && unlocked ? `exam_draft_${user.id}_${unlocked.exam_id}` : null;
+
+  function loadDraftAnswers(examId: string): Record<string, AnswerContent> {
+    if (!user) return {};
+    try {
+      const raw = localStorage.getItem(`exam_draft_${user.id}_${examId}`);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function clearDraftAnswers(examId: string) {
+    if (!user) return;
+    try {
+      localStorage.removeItem(`exam_draft_${user.id}_${examId}`);
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   useEffect(() => {
     if (!shareToken) return;
@@ -67,7 +96,9 @@ export function StudentTakeExamPage() {
       {
         onSuccess: (data) => {
           setUnlocked(data);
-          setAnswers(data.existing_answers ?? {});
+          autoSubmittedRef.current = false;
+          const draft = data.already_submitted ? {} : loadDraftAnswers(data.exam_id);
+          setAnswers({ ...(data.existing_answers ?? {}), ...draft });
         },
         onError: (err) => {
           if (err instanceof ApiError) {
@@ -109,7 +140,9 @@ export function StudentTakeExamPage() {
         onSuccess: (data) => {
           setUnlocked(data);
           setNeedsPassword(false);
-          setAnswers(data.existing_answers ?? {});
+          autoSubmittedRef.current = false;
+          const draft = data.already_submitted ? {} : loadDraftAnswers(data.exam_id);
+          setAnswers({ ...(data.existing_answers ?? {}), ...draft });
         },
         onError: (err) => {
           toast.error(err instanceof ApiError ? err.detail : "رمز اشتباه است");
@@ -118,13 +151,19 @@ export function StudentTakeExamPage() {
     );
   }
 
-  function updateAnswer(questionId: string, content: AnswerContent) {
-    setAnswers((prev) => ({ ...prev, [questionId]: content }));
-  }
+  useEffect(() => {
+    if (!draftStorageKey || !unlocked || unlocked.already_submitted) return;
+    if (Object.keys(answers).length === 0) return;
+    try {
+      localStorage.setItem(draftStorageKey, JSON.stringify(answers));
+      setDraftSavedAt(new Date().toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    } catch {
+      // ignore storage errors
+    }
+  }, [answers, draftStorageKey, unlocked]);
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!unlocked) return;
+  function executeSubmit(isAutoSubmit = false) {
+    if (!unlocked || submitExam.isPending || unlocked.already_submitted) return;
     const payload = {
       answers: unlocked.questions
         .map((q) => ({
@@ -136,20 +175,46 @@ export function StudentTakeExamPage() {
           return (
             Boolean(c.selected_option) ||
             Boolean(c.text?.trim()) ||
-            (c.numeric_value !== null && c.numeric_value !== undefined)
+            (c.numeric_value !== null && c.numeric_value !== undefined) ||
+            Boolean(c.matching_pairs && Object.keys(c.matching_pairs).length > 0)
           );
         }),
     };
 
     submitExam.mutate(payload, {
       onSuccess: () => {
-        toast.success("پاسخ‌های شما با موفقیت ثبت و در تاریخچه ذخیره شد");
+        clearDraftAnswers(unlocked.exam_id);
+        toast.success(
+          isAutoSubmit
+            ? "زمان آزمون به پایان رسید؛ پاسخ‌های شما به‌صورت خودکار ثبت شدند"
+            : "پاسخ‌های شما با موفقیت ثبت و در تاریخچه ذخیره شد"
+        );
         navigate("/student/history", { replace: true });
       },
       onError: (err) => {
         toast.error(err instanceof ApiError ? err.detail : "خطا در ارسال پاسخ‌ها");
       },
     });
+  }
+
+  submitLatestRef.current = () => executeSubmit(true);
+
+  useEffect(() => {
+    if (!unlocked?.expires_at || unlocked.already_submitted) return;
+    if (remainingSeconds !== null && remainingSeconds <= 0 && !autoSubmittedRef.current) {
+      autoSubmittedRef.current = true;
+      toast.warning("زمان آزمون به پایان رسید — در حال ارسال خودکار پاسخ‌ها...");
+      submitLatestRef.current();
+    }
+  }, [remainingSeconds, unlocked]);
+
+  function updateAnswer(questionId: string, content: AnswerContent) {
+    setAnswers((prev) => ({ ...prev, [questionId]: content }));
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    executeSubmit(false);
   }
 
   if (unlockExam.isPending && !needsPassword && !unlocked && !accessDeniedMessage) {
@@ -285,6 +350,11 @@ export function StudentTakeExamPage() {
         description={`معلم: ${unlocked.teacher_name} • ${unlocked.questions.length} سؤال`}
         actions={
           <div className="flex items-center gap-2">
+            {draftSavedAt && !unlocked.already_submitted && (
+              <Badge variant="outline" className="text-[11px] text-emerald-400">
+                ذخیره خودکار ({draftSavedAt})
+              </Badge>
+            )}
             {unlocked.already_submitted && (
               <Badge variant="success" className="gap-1 px-3 py-1.5">
                 <CheckCircle2 className="h-4 w-4" />
@@ -419,6 +489,54 @@ export function StudentTakeExamPage() {
                     value={current.text ?? ""}
                     onChange={(e) => updateAnswer(q.id, { text: e.target.value })}
                   />
+                )}
+
+                {q.question_type === "fill_in_blank" && (
+                  <div className="space-y-1.5">
+                    <Input
+                      disabled={disabled}
+                      placeholder="پاسخ جای خالی (اگر چند جا خالی است با | جدا کنید)..."
+                      value={current.text ?? ""}
+                      onChange={(e) => updateAnswer(q.id, { text: e.target.value })}
+                    />
+                  </div>
+                )}
+
+                {q.question_type === "matching" && q.matching_left_items && q.matching_right_items && (
+                  <div className="space-y-2.5 rounded-lg border bg-secondary/20 p-3">
+                    <p className="text-xs text-muted-foreground">
+                      برای هر مورد سمت راست، گزینه متناظر را انتخاب کنید:
+                    </p>
+                    {q.matching_left_items.map((leftItem) => {
+                      const pairMap = current.matching_pairs ?? {};
+                      return (
+                        <div
+                          key={leftItem}
+                          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <span className="text-sm font-medium">{leftItem}</span>
+                          <select
+                            disabled={disabled}
+                            value={pairMap[leftItem] ?? ""}
+                            onChange={(e) => {
+                              const nextMap = { ...pairMap };
+                              if (e.target.value) nextMap[leftItem] = e.target.value;
+                              else delete nextMap[leftItem];
+                              updateAnswer(q.id, { matching_pairs: nextMap });
+                            }}
+                            className="h-9 rounded-md border border-input bg-background px-3 text-sm sm:w-56"
+                          >
+                            <option value="">انتخاب کنید...</option>
+                            {q.matching_right_items?.map((rightItem) => (
+                              <option key={rightItem} value={rightItem}>
+                                {rightItem}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
 
                 {q.question_type === "essay" && (
