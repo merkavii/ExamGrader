@@ -3,6 +3,7 @@
 # * ==============================================================================
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.dependencies import (
     CSVInputProcessorDep,
@@ -116,7 +117,8 @@ async def extract_answers_from_image(
 
     image_bytes = await image.read()
     try:
-        extraction, _ = processor.process(
+        extraction, _ = await run_in_threadpool(
+            processor.process,
             image_bytes=image_bytes,
             questions=questions,
             content_type=image.content_type,
@@ -160,7 +162,8 @@ async def extract_answers_with_ai(
         raise HTTPException(status_code=400, detail=str(error))
 
     try:
-        return extract_exam_sheet_with_gemini(
+        return await run_in_threadpool(
+            extract_exam_sheet_with_gemini,
             image_bytes=image_bytes,
             questions=questions,
             mime_type=image.content_type,
@@ -206,7 +209,9 @@ async def extract_answers_with_ai_multi(
         pages.append((raw, img.content_type))
 
     try:
-        return extract_exam_sheet_multi_with_gemini(pages=pages, questions=questions)
+        return await run_in_threadpool(
+            extract_exam_sheet_multi_with_gemini, pages=pages, questions=questions
+        )
     except GeminiVisionError as error:
         raise HTTPException(status_code=503, detail=str(error))
 
@@ -237,7 +242,8 @@ async def extract_answers_from_pdf(
 
     pdf_bytes = await pdf.read()
     try:
-        pdf_result, _ = processor.process(
+        pdf_result, _ = await run_in_threadpool(
+            processor.process,
             pdf_bytes=pdf_bytes,
             questions=questions,
             content_type=pdf.content_type,
@@ -330,7 +336,8 @@ async def import_answers_from_csv(
     students = student_repository.list_all()
     csv_bytes = await file.read()
     try:
-        result = processor.process(
+        result = await run_in_threadpool(
+            processor.process,
             csv_bytes=csv_bytes,
             questions=questions,
             students=students,

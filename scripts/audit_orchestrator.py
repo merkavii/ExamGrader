@@ -323,7 +323,12 @@ def audit_security(repo_root: Path, **_: object) -> CategoryReport:
 
     # 5. CSV formula injection check
     grading_py = _read_text_safe(repo_root / "app" / "routers" / "grading.py")
-    if "csv.writer" in grading_py and "startswith((\"=\", \"+\", \"-\", \"@\"" not in grading_py:
+    has_csv_sanitization = (
+        "_sanitize_csv_cell" in grading_py
+        or 'startswith(("=", "+", "-", "@"' in grading_py
+        or 'in ("=", "+", "-", "@"' in grading_py
+    )
+    if "csv.writer" in grading_py and not has_csv_sanitization:
         findings.append(
             Finding(
                 category="security",
@@ -503,12 +508,20 @@ def audit_seo(repo_root: Path, **_: object) -> CategoryReport:
             )
         )
 
-    # Check dynamic document.title updates across pages
+    # Check dynamic document.title updates across pages, hooks, or App.tsx
     page_files = _iter_source_files(repo_root / "frontend" / "src" / "pages", (".tsx", ".ts"))
+    hook_files = _iter_source_files(repo_root / "frontend" / "src" / "hooks", (".tsx", ".ts"))
+    app_tsx_text = _read_text_safe(repo_root / "frontend" / "src" / "App.tsx")
     title_updates = sum(1 for p in page_files if "document.title" in _read_text_safe(p))
+    has_central_title_hook = (
+        any("document.title" in _read_text_safe(p) for p in hook_files)
+        or "document.title" in app_tsx_text
+        or "RouteTitleSync" in app_tsx_text
+    )
     metrics["pages_count"] = len(page_files)
     metrics["pages_updating_title"] = title_updates
-    if page_files and title_updates == 0:
+    metrics["has_central_title_hook"] = has_central_title_hook
+    if page_files and title_updates == 0 and not has_central_title_hook:
         findings.append(
             Finding(
                 category="seo",

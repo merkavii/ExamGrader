@@ -88,6 +88,42 @@ export async function apiUpload<TResponse>(
   return handleResponse<TResponse>(response);
 }
 
+// ? دانلود فایل‌های نیازمند احراز هویت (CSV / PNG / ZIP / PDF) با ارسال هدر Authorization
+export async function apiDownloadBlob(
+  urlOrPath: string,
+  fallbackFilename: string
+): Promise<void> {
+  const fullUrl = urlOrPath.startsWith("http") ? urlOrPath : buildUrl(urlOrPath);
+  const headers = buildAuthHeaders();
+  const response = await fetch(fullUrl, {
+    method: "GET",
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
+  });
+  if (!response.ok) {
+    let detail = `خطای دانلود فایل (${response.status})`;
+    try {
+      const errData = await response.json();
+      if (typeof errData?.detail === "string") detail = errData.detail;
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new ApiError(response.status, detail);
+  }
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+  const filename = match ? decodeURIComponent(match[1]) : fallbackFilename;
+
+  const blob = await response.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}
+
 function buildUrl(path: string, params?: Record<string, string | undefined>): string {
   const url = new URL(API_BASE_URL + path);
   if (params) {

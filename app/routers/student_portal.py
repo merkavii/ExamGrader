@@ -8,6 +8,7 @@ import uuid
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy import select
+from starlette.concurrency import run_in_threadpool
 
 from app.dependencies import (
     ConnectionRepositoryDep,
@@ -333,7 +334,8 @@ async def extract_student_answer_photo(
         raise HTTPException(status_code=400, detail=str(error))
 
     try:
-        text, confidence = extract_single_answer_text(
+        text, confidence = await run_in_threadpool(
+            extract_single_answer_text,
             image_bytes=image_bytes,
             question_text=question_text,
             mime_type=image.content_type,

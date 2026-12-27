@@ -76,6 +76,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    // ? قبل از پاک کردن توکن محلی، ابطال نشست سمت سرور را ارسال می‌کنیم
+    if (getStoredAuthToken()) {
+      authApi.logout().catch(() => {
+        // ignore network/expiry errors on logout
+      });
+    }
     setStoredAuthToken(null);
     queryClient.clear();
     setUser(null);

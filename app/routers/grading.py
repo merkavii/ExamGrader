@@ -428,6 +428,16 @@ def get_exam_grading_history(
     return grade_result_repository.list_history(exam_id=exam_id)
 
 
+def _sanitize_csv_cell(value: object) -> object:
+    """Prevent CSV Formula Injection (CWE-1236) when opened in Excel/LibreOffice."""
+    if not isinstance(value, str):
+        return value
+    stripped = value.lstrip()
+    if stripped and stripped[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 @router.get("/report/csv")
 def export_exam_report_csv(
     exam_id: str,
@@ -465,9 +475,9 @@ def export_exam_report_csv(
         student = students_by_id.get(summary.student_id)
         writer.writerow(
             [
-                summary.student_id,
-                student.student_code if student and student.student_code else "",
-                student.full_name if student else "",
+                _sanitize_csv_cell(summary.student_id),
+                _sanitize_csv_cell(student.student_code if student and student.student_code else ""),
+                _sanitize_csv_cell(student.full_name if student else ""),
                 summary.total_score,
                 summary.max_total_score,
                 summary.percentage,

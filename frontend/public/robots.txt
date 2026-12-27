@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /login
+Disallow: /exams
+Disallow: /classes
+Disallow: /students
+Disallow: /review-queue
+Disallow: /question-bank
+Disallow: /subscription
+Disallow: /connections
+Disallow: /profile
+Disallow: /student
+Disallow: /exam-portal
+
+Sitemap: https://examgrader.ir/sitemap.xml

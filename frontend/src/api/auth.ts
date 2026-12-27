@@ -13,6 +13,8 @@ export const authApi = {
   login: (payload: LoginRequest) =>
     apiRequest<AuthTokenResponse>("/auth/login", { method: "POST", body: payload }),
 
+  logout: () => apiRequest<void>("/auth/logout", { method: "POST" }),
+
   me: () => apiRequest<UserProfile>("/auth/me"),
 
   updateProfile: (payload: ProfileUpdateRequest) =>

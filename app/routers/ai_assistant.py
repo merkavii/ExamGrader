@@ -5,6 +5,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from ai.exam_assistant import (
     AIAssistantError,
@@ -137,13 +138,15 @@ async def extract_source_text(
 
     try:
         if content_type == "application/pdf" or filename.endswith(".pdf"):
-            return extract_text_from_pdf_source(
+            return await run_in_threadpool(
+                extract_text_from_pdf_source,
                 pdf_bytes=data,
                 ocr_client=ocr_client,
                 content_type=file.content_type,
                 filename=file.filename,
             )
-        return extract_text_from_image_source(
+        return await run_in_threadpool(
+            extract_text_from_image_source,
             image_bytes=data,
             ocr_client=ocr_client,
             content_type=file.content_type,

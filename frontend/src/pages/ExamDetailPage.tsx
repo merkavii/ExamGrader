@@ -33,7 +33,7 @@ import {
   Users,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ApiError } from "@/api/client";
+import { ApiError, apiDownloadBlob } from "@/api/client";
 import { formatFaNumber } from "@/lib/formatNumber";
 import { examsApi } from "@/api/exams";
 import { gradingApi } from "@/api/grading";
@@ -885,15 +885,22 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
                       ایمپورت پاسخ‌ها (CSV)
                     </button>
                     {gradedSheets.length > 0 && (
-                      <a
-                        href={gradingApi.getReportCsvUrl(examId)}
-                        download
-                        onClick={() => setCsvMenuOpen(false)}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCsvMenuOpen(false);
+                          apiDownloadBlob(
+                            gradingApi.getReportCsvUrl(examId),
+                            `exam-${examId}-report.csv`
+                          ).catch((err) =>
+                            toast.error(err instanceof Error ? err.message : "خطا در دانلود گزارش")
+                          );
+                        }}
                         className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-foreground transition-colors hover:bg-accent"
                       >
                         <Download className="h-4 w-4 text-primary" />
                         اکسپورت گزارش نمرات (CSV)
-                      </a>
+                      </button>
                     )}
                   </div>
                 </>
@@ -1529,17 +1536,35 @@ function PrintablePreviewBody({
               <Printer className="h-4 w-4" />
               پرینت مستقیم
             </Button>
-            <Button variant="outline" asChild>
-              <a href={examsApi.getPrintableZipUrl(examId, params)} download>
-                <FileArchive className="h-4 w-4" />
-                دانلود همه عکس‌ها (ZIP)
-              </a>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                apiDownloadBlob(
+                  examsApi.getPrintableZipUrl(examId, params),
+                  `exam-${examId}-pages.zip`
+                ).catch((err) =>
+                  toast.error(err instanceof Error ? err.message : "خطا در دانلود ZIP")
+                )
+              }
+            >
+              <FileArchive className="h-4 w-4" />
+              دانلود همه عکس‌ها (ZIP)
             </Button>
-            <Button variant="outline" asChild>
-              <a href={examsApi.getPrintablePdfUrl(examId, params)} download>
-                <FileText className="h-4 w-4" />
-                دانلود PDF آماده چاپ
-              </a>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                apiDownloadBlob(
+                  examsApi.getPrintablePdfUrl(examId, params),
+                  `exam-${examId}.pdf`
+                ).catch((err) =>
+                  toast.error(err instanceof Error ? err.message : "خطا در دانلود PDF")
+                )
+              }
+            >
+              <FileText className="h-4 w-4" />
+              دانلود PDF آماده چاپ
             </Button>
           </div>
         </CardContent>
@@ -1561,11 +1586,21 @@ function PrintablePreviewBody({
                   <span className="text-sm font-medium">
                     صفحه {page.page_number} از {preview.page_count} ({page.width}×{page.height}px)
                   </span>
-                  <Button size="sm" variant="ghost" asChild>
-                    <a href={examsApi.getPrintablePageUrl(examId, page.page_number, params)} download>
-                      <Download className="h-4 w-4" />
-                      دانلود PNG
-                    </a>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      apiDownloadBlob(
+                        examsApi.getPrintablePageUrl(examId, page.page_number, params),
+                        `exam-${examId}-page-${page.page_number}.png`
+                      ).catch((err) =>
+                        toast.error(err instanceof Error ? err.message : "خطا در دانلود PNG")
+                      )
+                    }
+                  >
+                    <Download className="h-4 w-4" />
+                    دانلود PNG
                   </Button>
                 </div>
                 <img

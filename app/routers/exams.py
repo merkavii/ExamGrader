@@ -9,6 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from PIL import Image, UnidentifiedImageError
+from starlette.concurrency import run_in_threadpool
 
 from app.dependencies import (
     ExamRepositoryDep,
@@ -259,42 +260,49 @@ def delete_question(
     exam_repository.delete_question(question_id)
 
 
-@router.post("/upload-question-image", response_model=UploadedQuestionImageResponse)
-async def upload_question_image(
-    current_teacher: TeacherOrLegacyDep,
-    image: UploadFile = File(...),
+def _process_uploaded_question_image(
+    raw_bytes: bytes, content_type: str | None, filename: str | None
 ) -> UploadedQuestionImageResponse:
-    raw_bytes = await image.read()
-    try:
-        validate_image_upload(
-            raw_bytes,
-            image.content_type,
-            image.filename,
-        )
-        with Image.open(io.BytesIO(raw_bytes)) as pil_img:
-            pil_img.load()
+    validate_image_upload(raw_bytes, content_type, filename)
+    with Image.open(io.BytesIO(raw_bytes)) as pil_img:
+        pil_img.load()
+        width, height = pil_img.size
+        max_side = 1600
+        if max(width, height) > max_side:
+            pil_img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
             width, height = pil_img.size
-            max_side = 1600
-            if max(width, height) > max_side:
-                pil_img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-                width, height = pil_img.size
-            out = io.BytesIO()
-            fmt = "PNG" if pil_img.mode in ("RGBA", "LA", "P") else "JPEG"
-            if fmt == "JPEG" and pil_img.mode != "RGB":
-                pil_img = pil_img.convert("RGB")
-            pil_img.save(out, format=fmt, quality=90 if fmt == "JPEG" else None)
-            encoded = base64.b64encode(out.getvalue()).decode("ascii")
-            mime = "image/png" if fmt == "PNG" else "image/jpeg"
-    except InputValidationError as error:
-        raise HTTPException(status_code=400, detail=str(error))
-    except (UnidentifiedImageError, OSError):
-        raise HTTPException(status_code=400, detail="فایل تصویر خراب یا نامعتبر است.")
-
+        out = io.BytesIO()
+        fmt = "PNG" if pil_img.mode in ("RGBA", "LA", "P") else "JPEG"
+        if fmt == "JPEG" and pil_img.mode != "RGB":
+            pil_img = pil_img.convert("RGB")
+        pil_img.save(out, format=fmt, quality=90 if fmt == "JPEG" else None)
+        encoded = base64.b64encode(out.getvalue()).decode("ascii")
+        mime = "image/png" if fmt == "PNG" else "image/jpeg"
     return UploadedQuestionImageResponse(
         image_data_url=f"data:{mime};base64,{encoded}",
         width=width,
         height=height,
     )
+
+
+@router.post("/upload-question-image", response_model=UploadedQuestionImageResponse)
+async def upload_question_image(
+    current_teacher: TeacherOrLegacyDep,
+    image: UploadFile = File(...),
+) -> UploadedQuestionImageResponse:
+    _ = current_teacher
+    raw_bytes = await image.read()
+    try:
+        return await run_in_threadpool(
+            _process_uploaded_question_image,
+            raw_bytes,
+            image.content_type,
+            image.filename,
+        )
+    except InputValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(status_code=400, detail="فایل تصویر خراب یا نامعتبر است.")
 
 
 @router.patch("/{exam_id}/questions/{question_id}/image", response_model=Question)

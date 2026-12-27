@@ -24,10 +24,29 @@ export function useGradeSingleSheet(examId: string, studentId: string) {
   });
 }
 
+async function pollGradeJobUntilDone(examId: string, jobId: string): Promise<void> {
+  const maxPolls = 180; // ~3 minutes max
+  for (let i = 0; i < maxPolls; i++) {
+    const job = await gradingApi.getGradeJobStatus(examId, jobId);
+    if (job.status === "completed") return;
+    if (job.status === "failed") {
+      throw new Error(job.error || "خطا در تصحیح غیرهمزمان برگه‌ها");
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 1000));
+  }
+  throw new Error("زمان انتظار برای تکمیل تصحیح به پایان رسید؛ لطفاً کمی بعد صفحه را بررسی کنید.");
+}
+
 export function useGradeAllSheets(examId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => gradingApi.gradeAllSheets(examId),
+    mutationFn: async () => {
+      const job = await gradingApi.startGradeAllAsync(examId);
+      if (job.status === "queued" || job.status === "running") {
+        await pollGradeJobUntilDone(examId, job.job_id);
+      }
+      return job;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exams", examId, "results"] });
       queryClient.invalidateQueries({ queryKey: ["exams", examId, "sheets"] });

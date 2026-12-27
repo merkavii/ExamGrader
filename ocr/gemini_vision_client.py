@@ -248,7 +248,10 @@ def extract_exam_sheet_multi_with_gemini(
     issues: list[str] = []
     errors: list[str] = []
 
-    for idx, (img_bytes, mime) in enumerate(pages, start=1):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _process_page(item: tuple[int, tuple[bytes, str | None]]):
+        idx, (img_bytes, mime) = item
         try:
             page_res = extract_exam_sheet_with_gemini(
                 image_bytes=img_bytes,
@@ -256,19 +259,32 @@ def extract_exam_sheet_multi_with_gemini(
                 mime_type=mime,
                 settings=settings,
             )
-            qualities.append(page_res.image_quality_score)
-            for iss in page_res.quality_issues:
-                tagged = f"صفحه {idx}: {iss}"
-                if tagged not in issues:
-                    issues.append(tagged)
-            for ans in page_res.extracted_answers:
-                if not ans.raw_text.strip():
-                    continue
-                prev = best_by_q.get(ans.question_id)
-                if prev is None or ans.extraction_confidence > prev.extraction_confidence:
-                    best_by_q[ans.question_id] = ans
+            return idx, page_res, None
         except GeminiVisionError as err:
-            errors.append(f"صفحه {idx}: {err}")
+            return idx, None, str(err)
+
+    max_workers = min(4, len(pages))
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        page_outputs = sorted(
+            pool.map(_process_page, list(enumerate(pages, start=1))),
+            key=lambda x: x[0],
+        )
+
+    for idx, page_res, err_msg in page_outputs:
+        if err_msg is not None or page_res is None:
+            errors.append(f"صفحه {idx}: {err_msg}")
+            continue
+        qualities.append(page_res.image_quality_score)
+        for iss in page_res.quality_issues:
+            tagged = f"صفحه {idx}: {iss}"
+            if tagged not in issues:
+                issues.append(tagged)
+        for ans in page_res.extracted_answers:
+            if not ans.raw_text.strip():
+                continue
+            prev = best_by_q.get(ans.question_id)
+            if prev is None or ans.extraction_confidence > prev.extraction_confidence:
+                best_by_q[ans.question_id] = ans
 
     if not qualities and errors:
         raise GeminiVisionError("؛ ".join(errors))

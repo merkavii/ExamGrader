@@ -10,6 +10,16 @@ import type {
   GradeResult,
 } from "@/types/domain";
 
+export interface GradeJobStatus {
+  job_id: string;
+  exam_id: string;
+  status: "queued" | "running" | "completed" | "failed";
+  total_students: number;
+  completed_students: number;
+  failed_students: number;
+  error?: string | null;
+}
+
 export const gradingApi = {
   gradeSingleSheet: (examId: string, studentId: string) =>
     apiRequest<GradeResult[]>(`/exams/${examId}/students/${studentId}/grade`, {
@@ -20,6 +30,14 @@ export const gradingApi = {
     apiRequest<Record<string, GradeResult[]>>(`/exams/${examId}/grade`, {
       method: "POST",
     }),
+
+  startGradeAllAsync: (examId: string) =>
+    apiRequest<GradeJobStatus>(`/exams/${examId}/grade-async`, {
+      method: "POST",
+    }),
+
+  getGradeJobStatus: (examId: string, jobId: string) =>
+    apiRequest<GradeJobStatus>(`/exams/${examId}/grade-jobs/${jobId}`),
 
   getStudentResults: (examId: string, studentId: string) =>
     apiRequest<GradeResult[]>(`/exams/${examId}/students/${studentId}/results`),
