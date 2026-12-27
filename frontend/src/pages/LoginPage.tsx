@@ -87,7 +87,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
+    <main className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
@@ -123,6 +123,7 @@ export function LoginPage() {
                     <Input
                       id="login-identifier"
                       dir="ltr"
+                      autoComplete="username"
                       placeholder="@sara_mohammadi یا 48291034"
                       value={loginIdentifier}
                       onChange={(e) => setLoginIdentifier(e.target.value)}
@@ -134,6 +135,8 @@ export function LoginPage() {
                     <Input
                       id="login-password"
                       type="password"
+                      dir="ltr"
+                      autoComplete="current-password"
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       required
@@ -150,9 +153,10 @@ export function LoginPage() {
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-2">
                     <Label>نقش کاربری</Label>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="انتخاب نقش کاربری">
                       <button
                         type="button"
+                        aria-pressed={role === "student"}
                         onClick={() => setRole("student")}
                         className={cn(
                           "rounded-md border px-3 py-2.5 text-sm font-medium transition-colors",
@@ -165,6 +169,7 @@ export function LoginPage() {
                       </button>
                       <button
                         type="button"
+                        aria-pressed={role === "teacher"}
                         onClick={() => setRole("teacher")}
                         className={cn(
                           "rounded-md border px-3 py-2.5 text-sm font-medium transition-colors",
@@ -182,6 +187,7 @@ export function LoginPage() {
                     <Label htmlFor="reg-fullname">نام و نام خانوادگی (قابل تکرار است)</Label>
                     <Input
                       id="reg-fullname"
+                      autoComplete="name"
                       placeholder="مثلاً سارا محمدی"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
@@ -194,6 +200,7 @@ export function LoginPage() {
                     <Input
                       id="reg-username"
                       dir="ltr"
+                      autoComplete="username"
                       placeholder="sara_1405"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
@@ -239,6 +246,6 @@ export function LoginPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

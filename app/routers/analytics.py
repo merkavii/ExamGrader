@@ -7,10 +7,12 @@
 # ? بدون ذخیره‌سازی اضافه).
 
 from fastapi import APIRouter, HTTPException
+from sqlalchemy import func, or_, select
 
 from app.dependencies import (
     ClassAnalyticsServiceDep,
     ConnectionRepositoryDep,
+    DbSession,
     ExamRepositoryDep,
     GradeResultRepositoryDep,
     SchoolClassRepositoryDep,
@@ -19,53 +21,104 @@ from app.dependencies import (
     TeacherOrLegacyDep,
 )
 from app.routers.exams import _ensure_exam_access
+from app.routers.students import _ensure_student_visible
 from app.schemas import DashboardSummaryResponse
 from analytics.class_analytics import ExamClassAnalytics
 from analytics.student_analytics import ClassComparison, StudentAnalytics
 from domain.models.enums import GradingStatus
+from infrastructure.database.models import (
+    ExamORM,
+    GradeResultORM,
+    SchoolClassORM,
+    StudentORM,
+)
 
 router = APIRouter(tags=["analytics"])
 
 
 @router.get("/dashboard/summary", response_model=DashboardSummaryResponse)
 def get_dashboard_summary(
-    class_repository: SchoolClassRepositoryDep,
-    student_repository: StudentRepositoryDep,
-    exam_repository: ExamRepositoryDep,
-    grade_result_repository: GradeResultRepositoryDep,
+    session: DbSession,
     connection_repository: ConnectionRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> DashboardSummaryResponse:
+    # ? استفاده مستقیم از SQL COUNT به‌جای بارگذاری کل جداول در حافظه
     if current_teacher is None:
-        classes = class_repository.list_all()
-        students = student_repository.list_all()
-        exams = exam_repository.list_all()
-        all_results = grade_result_repository.list_all()
-    else:
-        classes = class_repository.list_all(teacher_id=current_teacher.id)
-        exams = exam_repository.list_all(teacher_id=current_teacher.id)
-        connected_ids = set(
-            connection_repository.list_connected_student_ids(current_teacher.id)
+        class_count = int(session.scalar(select(func.count(SchoolClassORM.id))) or 0)
+        student_count = int(session.scalar(select(func.count(StudentORM.id))) or 0)
+        exam_ids_stmt = select(ExamORM.id).where(ExamORM.is_deleted.is_(False))
+        exam_count = int(
+            session.scalar(select(func.count(ExamORM.id)).where(ExamORM.is_deleted.is_(False))) or 0
         )
-        students = [
-            s
-            for s in student_repository.list_all()
-            if s.user_id is None or s.user_id in connected_ids
-        ]
-        exam_ids = {e.id for e in exams}
-        all_results = [
-            r for r in grade_result_repository.list_all() if r.exam_id in exam_ids
-        ]
+        graded_sheet_count = int(
+            session.scalar(
+                select(func.count(func.distinct(GradeResultORM.exam_id + ":" + GradeResultORM.student_id)))
+                .where(GradeResultORM.exam_id.in_(exam_ids_stmt))
+            )
+            or 0
+        )
+        needs_review_count = int(
+            session.scalar(
+                select(func.count(GradeResultORM.id)).where(
+                    GradeResultORM.exam_id.in_(exam_ids_stmt),
+                    GradeResultORM.status == GradingStatus.NEEDS_REVIEW.value,
+                )
+            )
+            or 0
+        )
+    else:
+        class_count = int(
+            session.scalar(
+                select(func.count(SchoolClassORM.id)).where(
+                    or_(
+                        SchoolClassORM.owner_teacher_id == current_teacher.id,
+                        SchoolClassORM.owner_teacher_id.is_(None),
+                    )
+                )
+            )
+            or 0
+        )
+        connected_ids = connection_repository.list_connected_student_ids(current_teacher.id)
+        if connected_ids:
+            student_filter = or_(StudentORM.user_id.is_(None), StudentORM.user_id.in_(connected_ids))
+        else:
+            student_filter = StudentORM.user_id.is_(None)
+        student_count = int(
+            session.scalar(select(func.count(StudentORM.id)).where(student_filter)) or 0
+        )
+        teacher_exam_filter = (
+            ExamORM.is_deleted.is_(False),
+            or_(
+                ExamORM.owner_teacher_id == current_teacher.id,
+                ExamORM.owner_teacher_id.is_(None),
+            ),
+        )
+        exam_ids_stmt = select(ExamORM.id).where(*teacher_exam_filter)
+        exam_count = int(
+            session.scalar(select(func.count(ExamORM.id)).where(*teacher_exam_filter)) or 0
+        )
+        graded_sheet_count = int(
+            session.scalar(
+                select(func.count(func.distinct(GradeResultORM.exam_id + ":" + GradeResultORM.student_id)))
+                .where(GradeResultORM.exam_id.in_(exam_ids_stmt))
+            )
+            or 0
+        )
+        needs_review_count = int(
+            session.scalar(
+                select(func.count(GradeResultORM.id)).where(
+                    GradeResultORM.exam_id.in_(exam_ids_stmt),
+                    GradeResultORM.status == GradingStatus.NEEDS_REVIEW.value,
+                )
+            )
+            or 0
+        )
 
-    graded_sheets = {(r.exam_id, r.student_id) for r in all_results}
-    needs_review_count = sum(
-        1 for r in all_results if r.status == GradingStatus.NEEDS_REVIEW
-    )
     return DashboardSummaryResponse(
-        class_count=len(classes),
-        student_count=len(students),
-        exam_count=len(exams),
-        graded_sheet_count=len(graded_sheets),
+        class_count=class_count,
+        student_count=student_count,
+        exam_count=exam_count,
+        graded_sheet_count=graded_sheet_count,
         needs_review_count=needs_review_count,
     )
 
@@ -86,10 +139,15 @@ def get_exam_analytics(
 @router.get("/students/{student_id}/analytics", response_model=StudentAnalytics)
 def get_student_analytics(
     student_id: str,
+    student_repository: StudentRepositoryDep,
+    connection_repository: ConnectionRepositoryDep,
     student_analytics_service: StudentAnalyticsServiceDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> StudentAnalytics:
-    _ = current_teacher
+    student = student_repository.get_by_id(student_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    _ensure_student_visible(student, current_teacher, connection_repository)
     return student_analytics_service.analyze_student(student_id)
 
 

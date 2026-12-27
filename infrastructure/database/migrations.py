@@ -122,3 +122,34 @@ def run_migrations(engine: Engine) -> None:
                     "ON student_answers (exam_id, student_id, question_id)"
                 )
             )
+
+        # ? ایندکس‌های کارایی روی کلیدهای خارجی و ستون‌های پرکاربرد فیلتر
+        perf_indexes = [
+            "CREATE INDEX IF NOT EXISTS ix_connections_student_id ON connections (student_id)",
+            "CREATE INDEX IF NOT EXISTS ix_connections_status ON connections (status)",
+            "CREATE INDEX IF NOT EXISTS ix_exams_owner_teacher_id ON exams (owner_teacher_id)",
+            "CREATE INDEX IF NOT EXISTS ix_exams_target_class_id ON exams (target_class_id)",
+            "CREATE INDEX IF NOT EXISTS ix_exams_is_deleted ON exams (is_deleted)",
+            "CREATE INDEX IF NOT EXISTS ix_questions_exam_id ON questions (exam_id)",
+            "CREATE INDEX IF NOT EXISTS ix_classes_owner_teacher_id ON classes (owner_teacher_id)",
+            "CREATE INDEX IF NOT EXISTS ix_students_class_id ON students (class_id)",
+            "CREATE INDEX IF NOT EXISTS ix_students_user_id ON students (user_id)",
+            "CREATE INDEX IF NOT EXISTS ix_class_memberships_student_id ON class_memberships (student_id)",
+            "CREATE INDEX IF NOT EXISTS ix_exam_attempts_student_id ON exam_attempts (student_id)",
+            "CREATE INDEX IF NOT EXISTS ix_student_answers_student_id ON student_answers (student_id)",
+            "CREATE INDEX IF NOT EXISTS ix_student_answers_question_id ON student_answers (question_id)",
+            "CREATE INDEX IF NOT EXISTS ix_grade_results_student_id ON grade_results (student_id)",
+            "CREATE INDEX IF NOT EXISTS ix_grade_results_status ON grade_results (status)",
+            "CREATE INDEX IF NOT EXISTS ix_grade_history_exam_id ON grade_history (exam_id)",
+            "CREATE INDEX IF NOT EXISTS ix_grade_history_student_id ON grade_history (student_id)",
+            "CREATE INDEX IF NOT EXISTS ix_question_bank_owner_teacher_id ON question_bank_items (owner_teacher_id)",
+            "CREATE INDEX IF NOT EXISTS ix_student_exam_pub_student_id ON student_exam_publications (student_id)",
+            "CREATE INDEX IF NOT EXISTS ix_grade_objections_exam_id ON grade_objections (exam_id)",
+            "CREATE INDEX IF NOT EXISTS ix_grade_objections_student_id ON grade_objections (student_id)",
+        ]
+        for idx_sql in perf_indexes:
+            try:
+                conn.execute(text(idx_sql))
+            except Exception:
+                # Table may not exist in minimal unit-test schemas
+                pass

@@ -55,7 +55,7 @@ export function Sidebar() {
   const navItems = isTeacher ? TEACHER_NAV_ITEMS : STUDENT_NAV_ITEMS;
 
   return (
-    <aside className="hidden w-64 shrink-0 border-l bg-card md:flex md:flex-col">
+    <aside className="hidden w-64 shrink-0 border-e bg-card md:flex md:flex-col">
       <div className="flex h-16 items-center gap-2 border-b px-5">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
           <GraduationCap className="h-5 w-5" />
@@ -68,7 +68,7 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 p-3">
+      <nav aria-label="منوی اصلی" className="flex-1 space-y-1 p-3">
         {navItems.map((item) => (
           <NavLink
             key={item.to}
@@ -87,7 +87,7 @@ export function Sidebar() {
             <span className="truncate">{item.label}</span>
             {item.to === "/connections" && incomingCount > 0 && (
               <span
-                className="mr-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold leading-none text-destructive-foreground"
+                className="ms-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold leading-none text-destructive-foreground"
                 title={`${formatFaNumber(incomingCount)} درخواست جدید`}
                 aria-label={`${formatFaNumber(incomingCount)} درخواست جدید`}
               >
@@ -96,7 +96,7 @@ export function Sidebar() {
             )}
             {item.to === "/review-queue" && reviewCount > 0 && (
               <span
-                className="mr-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning px-1.5 text-[10px] font-bold leading-none text-warning-foreground"
+                className="ms-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning px-1.5 text-[10px] font-bold leading-none text-warning-foreground"
                 title={`${formatFaNumber(reviewCount)} پاسخ نیازمند بازبینی`}
                 aria-label={`${formatFaNumber(reviewCount)} پاسخ نیازمند بازبینی`}
               >

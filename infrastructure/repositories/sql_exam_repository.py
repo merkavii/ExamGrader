@@ -3,7 +3,7 @@
 # * ==============================================================================
 
 from sqlalchemy import delete, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from domain.models.exam import Exam, Question, QuestionImage
 from infrastructure.database.mappers import (
@@ -146,7 +146,7 @@ class SqlExamRepository:
             )
         if query and query.strip():
             stmt = stmt.where(ExamORM.title.ilike(f"%{query.strip()}%"))
-        stmt = stmt.order_by(ExamORM.created_at.desc())
+        stmt = stmt.options(selectinload(ExamORM.questions)).order_by(ExamORM.created_at.desc())
         orm_exams = self._session.scalars(stmt).all()
         return [exam_from_orm(orm_exam) for orm_exam in orm_exams]
 
@@ -155,9 +155,13 @@ class SqlExamRepository:
     ) -> list[Exam]:
         if not connected_teacher_ids:
             return []
-        stmt = select(ExamORM).where(
-            ExamORM.is_deleted.is_(False),
-            ExamORM.owner_teacher_id.in_(connected_teacher_ids),
+        stmt = (
+            select(ExamORM)
+            .options(selectinload(ExamORM.questions))
+            .where(
+                ExamORM.is_deleted.is_(False),
+                ExamORM.owner_teacher_id.in_(connected_teacher_ids),
+            )
         )
         orm_exams = self._session.scalars(stmt.order_by(ExamORM.created_at.desc())).all()
         class_set = set(student_class_ids)

@@ -95,10 +95,11 @@ export function StudentsListPage() {
 
       {students && students.length > 0 && (
         <div className="relative mb-4 max-w-sm">
-          <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="جست‌وجو بر اساس نام، @username یا کد..."
-            className="pr-9"
+            aria-label="جست‌وجوی دانش‌آموز"
+            className="ps-9"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -122,12 +123,12 @@ export function StudentsListPage() {
                 <TableHead>@آیدی یکتا</TableHead>
                 <TableHead>کد یکتا / دانش‌آموزی</TableHead>
                 <TableHead>کلاس</TableHead>
-                <TableHead className="w-16 text-left">حذف</TableHead>
+                <TableHead className="w-16 text-center">حذف</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredStudents.map((student) => (
-                <TableRow key={student.id} className="cursor-pointer">
+                <TableRow key={student.id}>
                   <TableCell className="p-0">
                     <Link
                       to={`/students/${student.id}`}
@@ -136,11 +137,11 @@ export function StudentsListPage() {
                       {student.full_name}
                     </Link>
                   </TableCell>
-                  <TableCell dir="ltr" className="text-right">
-                    {student.username ? `@${student.username}` : "—"}
+                  <TableCell className="text-start">
+                    {student.username ? <bdi dir="ltr">@{student.username}</bdi> : "—"}
                   </TableCell>
-                  <TableCell dir="ltr" className="text-right">
-                    {student.student_code ?? "—"}
+                  <TableCell className="text-start">
+                    {student.student_code ? <bdi dir="ltr">{student.student_code}</bdi> : "—"}
                   </TableCell>
                   <TableCell>
                     {student.class_id ? (
@@ -151,7 +152,7 @@ export function StudentsListPage() {
                       "—"
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="text-center">
                     <Button
                       variant="ghost"
                       size="icon"
@@ -165,6 +166,7 @@ export function StudentsListPage() {
                       }
                       disabled={deleteStudent.isPending}
                       title="حذف دانش‌آموز"
+                      aria-label={`حذف دانش‌آموز ${student.full_name}`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>

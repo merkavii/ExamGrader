@@ -6,9 +6,11 @@ from datetime import datetime, timedelta, timezone
 import random
 import uuid
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
+
+from security.rate_limit import auth_rate_limiter
 
 from app.dependencies import (
     ConnectionRepositoryDep,
@@ -201,6 +203,7 @@ def list_available_exams(
 def unlock_exam_by_link(
     share_token: str,
     request: ExamUnlockRequest,
+    http_request: Request,
     current_student: StudentUserDep,
     exam_repository: ExamRepositoryDep,
     connection_repository: ConnectionRepositoryDep,
@@ -209,6 +212,19 @@ def unlock_exam_by_link(
     student_answer_repository: StudentAnswerRepositoryDep,
     user_repository: UserRepositoryDep,
 ) -> UnlockedExamResponse:
+    client_host = http_request.client.host if http_request.client else "unknown"
+    allowed, retry_after = auth_rate_limiter.check_and_record(
+        key=f"exam_unlock:{client_host}:{current_student.id}:{share_token}",
+        max_attempts=10,
+        window_seconds=60,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="تعداد تلاش‌ها برای ورود به آزمون بیش از حد مجاز است. لطفاً کمی بعد امتحان کنید.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     exam = exam_repository.get_by_share_token(share_token)
     if not exam:
         raise HTTPException(status_code=404, detail="آزمون با این لینک یافت نشد.")

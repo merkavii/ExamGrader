@@ -27,8 +27,8 @@ def validate_production_security(settings: Settings) -> None:
         return
 
     errors: list[str] = []
-    if len(settings.auth_secret_key.strip()) < 16:
-        errors.append("AUTH_SECRET_KEY must be set (min 16 chars) in production.")
+    if len(settings.auth_secret_key.strip()) < 32:
+        errors.append("AUTH_SECRET_KEY must be set (min 32 chars) in production.")
     if "*" in settings.cors_allowed_origins:
         errors.append("CORS_ALLOWED_ORIGINS must not contain '*' in production.")
     if errors:

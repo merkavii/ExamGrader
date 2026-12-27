@@ -250,7 +250,7 @@ export function ExamDetailPage() {
         </div>
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
+      <Tabs value={activeTab} onValueChange={setActiveTab} dir="rtl">
         <TabsList className="no-print">
           <TabsTrigger value="questions">
             سؤال‌ها ({formatFaNumber(exam.questions.length)})
@@ -1237,7 +1237,7 @@ function AnalyticsTab({ examId }: { examId: string }) {
         <CardHeader>
           <CardTitle className="text-base">سؤال‌های سخت (کمترین درصد پاسخ صحیح)</CardTitle>
         </CardHeader>
-        <CardContent className="h-64">
+        <CardContent className="h-64" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={analytics.question_analytics.slice(0, 6)} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
@@ -1261,7 +1261,7 @@ function AnalyticsTab({ examId }: { examId: string }) {
           <CardHeader>
             <CardTitle className="text-base">تحلیل موضوعی کلاس</CardTitle>
           </CardHeader>
-          <CardContent className="h-64">
+          <CardContent className="h-64" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={topicEntries.map(([topic, percentage]) => ({ topic, percentage }))}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border" />

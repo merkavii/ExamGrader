@@ -4,7 +4,7 @@
 // ? Endpoint: GET /exams, DELETE /exams/{id}
 
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Clock, Copy, FileText, Lock, Plus, Search, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -18,7 +18,6 @@ import { useClasses } from "@/hooks/useClasses";
 import { useDeleteExam, useExams } from "@/hooks/useExams";
 
 export function ExamsListPage() {
-  const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const { data: exams, isLoading, isError, error } = useExams(search);
   const { data: classes } = useClasses();
@@ -106,21 +105,17 @@ export function ExamsListPage() {
           {exams.map((exam) => (
             <Card
               key={exam.id}
-              role="link"
-              tabIndex={0}
-              onClick={() => navigate(`/exams/${exam.id}`)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  navigate(`/exams/${exam.id}`);
-                }
-              }}
-              className="flex cursor-pointer flex-col justify-between transition-all hover:border-primary/50 hover:bg-accent/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group relative flex flex-col justify-between transition-all hover:border-primary/50 hover:bg-accent/30 hover:shadow-md focus-within:ring-2 focus-within:ring-ring"
             >
               <CardContent className="space-y-3 p-5">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="font-semibold text-foreground">{exam.title}</span>
-                  <Badge variant="secondary" className="flex shrink-0 items-center gap-1">
+                  <Link
+                    to={`/exams/${exam.id}`}
+                    className="font-semibold text-foreground after:absolute after:inset-0 focus-visible:outline-none"
+                  >
+                    {exam.title}
+                  </Link>
+                  <Badge variant="secondary" className="relative z-10 flex shrink-0 items-center gap-1">
                     <FileText className="h-3 w-3" />
                     {exam.questions.length} سؤال
                   </Badge>
@@ -151,15 +146,12 @@ export function ExamsListPage() {
                   {new Date(exam.created_at).toLocaleDateString("fa-IR")}
                 </p>
 
-                <div className="flex items-center justify-between gap-2 border-t pt-3">
+                <div className="relative z-10 flex items-center justify-between gap-2 border-t pt-3">
                   <Button
                     variant="outline"
                     size="sm"
                     className="gap-1 text-xs"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      copyShareLink(exam.share_token);
-                    }}
+                    onClick={() => copyShareLink(exam.share_token)}
                   >
                     <Copy className="h-3.5 w-3.5" />
                     کپی لینک آزمون
@@ -168,11 +160,9 @@ export function ExamsListPage() {
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete(exam.id, exam.title);
-                    }}
+                    onClick={() => handleDelete(exam.id, exam.title)}
                     title="حذف آزمون"
+                    aria-label={`حذف آزمون ${exam.title}`}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>

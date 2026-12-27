@@ -11,6 +11,8 @@ from fastapi.responses import Response, StreamingResponse
 from PIL import Image, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
+Image.MAX_IMAGE_PIXELS = 25_000_000
+
 from app.dependencies import (
     ExamRepositoryDep,
     ExamSheetRendererDep,
@@ -49,6 +51,15 @@ def _ensure_exam_access(exam: Exam, current_teacher) -> None:
         raise HTTPException(status_code=403, detail="شما به این آزمون دسترسی ندارید.")
 
 
+def _ensure_class_ownership(school_class, current_teacher) -> None:
+    if (
+        current_teacher is not None
+        and school_class.owner_teacher_id is not None
+        and school_class.owner_teacher_id != current_teacher.id
+    ):
+        raise HTTPException(status_code=403, detail="شما به این کلاس دسترسی ندارید.")
+
+
 @router.post("", response_model=Exam, status_code=201)
 def create_exam(
     request: ExamCreateRequest,
@@ -56,8 +67,11 @@ def create_exam(
     class_repository: SchoolClassRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> Exam:
-    if request.target_class_id and not class_repository.get_by_id(request.target_class_id):
-        raise HTTPException(status_code=404, detail="کلاس انتخاب‌شده یافت نشد.")
+    if request.target_class_id:
+        target_class = class_repository.get_by_id(request.target_class_id)
+        if not target_class:
+            raise HTTPException(status_code=404, detail="کلاس انتخاب‌شده یافت نشد.")
+        _ensure_class_ownership(target_class, current_teacher)
     if request.starts_at and request.ends_at and request.ends_at <= request.starts_at:
         raise HTTPException(status_code=400, detail="تاریخ پایان آزمون باید بعد از تاریخ شروع باشد.")
     if current_teacher is not None:
@@ -118,8 +132,11 @@ def update_exam(
         raise HTTPException(status_code=404, detail="Exam not found")
     _ensure_exam_access(exam, current_teacher)
 
-    if request.target_class_id and not class_repository.get_by_id(request.target_class_id):
-        raise HTTPException(status_code=404, detail="کلاس انتخاب‌شده یافت نشد.")
+    if request.target_class_id:
+        target_class = class_repository.get_by_id(request.target_class_id)
+        if not target_class:
+            raise HTTPException(status_code=404, detail="کلاس انتخاب‌شده یافت نشد.")
+        _ensure_class_ownership(target_class, current_teacher)
 
     eff_start = None if request.clear_starts_at else (request.starts_at if request.starts_at is not None else exam.starts_at)
     eff_end = None if request.clear_ends_at else (request.ends_at if request.ends_at is not None else exam.ends_at)
@@ -301,8 +318,8 @@ async def upload_question_image(
         )
     except InputValidationError as error:
         raise HTTPException(status_code=400, detail=str(error))
-    except (UnidentifiedImageError, OSError):
-        raise HTTPException(status_code=400, detail="فایل تصویر خراب یا نامعتبر است.")
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
+        raise HTTPException(status_code=400, detail="فایل تصویر خراب، بیش‌ازحد بزرگ یا نامعتبر است.")
 
 
 @router.patch("/{exam_id}/questions/{question_id}/image", response_model=Question)

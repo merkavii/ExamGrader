@@ -29,14 +29,14 @@ TableRow.displayName = "TableRow";
 
 const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
-    <th ref={ref} className={cn("h-11 px-4 text-right align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pl-0", className)} {...props} />
+    <th ref={ref} className={cn("h-11 px-4 text-start align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pe-0", className)} {...props} />
   )
 );
 TableHead.displayName = "TableHead";
 
 const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
-    <td ref={ref} className={cn("p-4 text-right align-middle [&:has([role=checkbox])]:pl-0", className)} {...props} />
+    <td ref={ref} className={cn("p-4 text-start align-middle [&:has([role=checkbox])]:pe-0", className)} {...props} />
   )
 );
 TableCell.displayName = "TableCell";

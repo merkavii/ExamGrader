@@ -96,9 +96,11 @@ def logout(
 @router.post("/auth/change-password", response_model=AuthTokenResponse)
 def change_password(
     request: ChangePasswordRequest,
+    http_request: Request,
     current_user: CurrentUserDep,
     user_repository: UserRepositoryDep,
 ) -> AuthTokenResponse:
+    _enforce_rate_limit(http_request, "change_password", current_user.id)
     updated = user_repository.change_password(
         user_id=current_user.id,
         current_password=request.current_password,

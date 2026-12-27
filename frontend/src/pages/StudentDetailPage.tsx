@@ -162,7 +162,7 @@ export function StudentDetailPage() {
               <CardHeader>
                 <CardTitle className="text-base">تحلیل موضوعی (نقاط قوت و ضعف)</CardTitle>
               </CardHeader>
-              <CardContent className="h-64">
+              <CardContent className="h-64" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={topicEntries.map(([topic, percentage]) => ({ topic, percentage }))}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border" />

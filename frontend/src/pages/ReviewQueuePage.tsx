@@ -67,7 +67,7 @@ export function ReviewQueuePage() {
         </Select>
       </div>
 
-      <Tabs defaultValue="queue">
+      <Tabs defaultValue="queue" dir="rtl">
         <TabsList>
           <TabsTrigger value="queue" className="gap-1.5">
             صف بازبینی ({formatFaNumber(items?.length ?? 0)})

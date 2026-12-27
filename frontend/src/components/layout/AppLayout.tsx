@@ -43,10 +43,19 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        پرش به محتوای اصلی
+      </a>
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
-        <nav className="flex gap-1.5 overflow-x-auto border-b bg-card px-3 py-2 md:hidden">
+        <nav
+          aria-label="منوی موبایل"
+          className="flex gap-1.5 overflow-x-auto border-b bg-card px-3 py-2 md:hidden"
+        >
           {mobileLinks.map((item) => (
             <NavLink
               key={item.to}
@@ -64,20 +73,20 @@ export function AppLayout() {
               {item.label}
               {item.to === "/connections" && incomingCount > 0 && (
                 <span
-                  className="absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-card"
+                  className="absolute -end-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-card"
                   aria-label="درخواست جدید"
                 />
               )}
               {item.to === "/review-queue" && reviewCount > 0 && (
                 <span
-                  className="absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-warning ring-2 ring-card"
+                  className="absolute -end-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-warning ring-2 ring-card"
                   aria-label="نیازمند بازبینی"
                 />
               )}
             </NavLink>
           ))}
         </nav>
-        <main className="container flex-1 py-6">
+        <main id="main-content" className="container flex-1 py-6">
           <Outlet />
         </main>
       </div>

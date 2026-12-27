@@ -10,6 +10,7 @@ from app.dependencies import (
     StudentRepositoryDep,
     TeacherOrLegacyDep,
 )
+from app.routers.classes import _ensure_class_access
 from app.routers.subscription import ensure_student_limit
 from app.schemas import StudentCreateRequest
 from domain.models.student import Student
@@ -25,8 +26,11 @@ def create_student(
     class_repository: SchoolClassRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> Student:
-    if request.class_id and not class_repository.get_by_id(request.class_id):
-        raise HTTPException(status_code=404, detail="Class not found")
+    if request.class_id:
+        target_class = class_repository.get_by_id(request.class_id)
+        if not target_class:
+            raise HTTPException(status_code=404, detail="Class not found")
+        _ensure_class_access(target_class, current_teacher)
     if current_teacher is not None:
         connected_ids = set(
             connection_repository.list_connected_student_ids(current_teacher.id)
@@ -73,16 +77,25 @@ def list_students(
     ]
 
 
+def _ensure_student_visible(student: Student, current_teacher, connection_repository) -> None:
+    if current_teacher is None or student.user_id is None:
+        return
+    connected_ids = set(connection_repository.list_connected_student_ids(current_teacher.id))
+    if student.user_id not in connected_ids:
+        raise HTTPException(status_code=403, detail="شما به این دانش‌آموز دسترسی ندارید.")
+
+
 @router.get("/{student_id}", response_model=Student)
 def get_student(
     student_id: str,
     student_repository: StudentRepositoryDep,
+    connection_repository: ConnectionRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> Student:
-    _ = current_teacher
     student = student_repository.get_by_id(student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
+    _ensure_student_visible(student, current_teacher, connection_repository)
     return student
 
 
@@ -90,8 +103,13 @@ def get_student(
 def delete_student(
     student_id: str,
     student_repository: StudentRepositoryDep,
+    connection_repository: ConnectionRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> None:
+    student = student_repository.get_by_id(student_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    _ensure_student_visible(student, current_teacher, connection_repository)
     deleted = student_repository.delete(
         student_id,
         teacher_id=current_teacher.id if current_teacher else None,

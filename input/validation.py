@@ -24,11 +24,27 @@ def validate_image_upload(
     content: bytes, content_type: str | None, filename: str | None = None
 ) -> None:
     validate_file_size(content)
+    ct = (content_type or "").split(";", 1)[0].strip().lower()
+    fname = (filename or "").lower()
+    if ct == "image/svg+xml" or fname.endswith(".svg"):
+        raise InputValidationError("فرمت SVG مجاز نیست؛ لطفاً JPG، PNG یا WEBP آپلود کنید.")
+    head = content[:256].lstrip().lower()
+    if head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in content[:1024].lower()):
+        raise InputValidationError("محتوای SVG مجاز نیست.")
+
     allowed_ext = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff")
-    has_image_ct = bool(content_type and content_type.startswith("image/"))
-    has_image_ext = bool(filename and filename.lower().endswith(allowed_ext))
+    allowed_ct = {
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/webp",
+        "image/bmp",
+        "image/tiff",
+    }
+    has_image_ct = ct in allowed_ct
+    has_image_ext = fname.endswith(allowed_ext)
     if not (has_image_ct or has_image_ext):
-        raise InputValidationError("فایل آپلودشده باید تصویر معتبر (JPG/PNG) باشد.")
+        raise InputValidationError("فایل آپلودشده باید تصویر معتبر (JPG/PNG/WEBP) باشد.")
 
 
 def validate_pdf_upload(
