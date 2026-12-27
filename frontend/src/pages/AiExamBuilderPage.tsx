@@ -21,6 +21,7 @@ import { examsApi } from "@/api/exams";
 import { PageHeader } from "@/components/common/PageHeader";
 import { questionTypeLabel } from "@/components/common/StatusBadges";
 import { Badge } from "@/components/ui/badge";
+import { AiGeneratingLoader } from "@/components/ui/ai-generating-loader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -429,6 +430,18 @@ export function AiExamBuilderPage() {
               </div>
             </CardContent>
           </Card>
+
+          {generateExam.isPending && (
+            <Card className="border-primary/30 bg-card/90">
+              <CardContent className="py-8">
+                <AiGeneratingLoader
+                  size="lg"
+                  label="در حال طراحی آزمون با هوش مصنوعی..."
+                  sublabel="ممکن است چند ثانیه طول بکشد؛ لطفاً این صفحه را نبندید."
+                />
+              </CardContent>
+            </Card>
+          )}
 
           <Button
             type="submit"

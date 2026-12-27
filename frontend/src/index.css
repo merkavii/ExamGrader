@@ -399,3 +399,95 @@
     background: none;
   }
 }
+
+/* * Adaptive AI Generating Loader (ساده و سبک روی گوشی، گوی درخشان روی دسکتاپ) */
+.ai-orb-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  user-select: none;
+}
+
+/* نسخه پیش‌فرض (موبایل / لمسی): یک حلقه چرخان سبک فقط با transform */
+.ai-orb-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 3px solid hsl(var(--border));
+  border-top-color: hsl(var(--primary));
+  border-inline-end-color: #34d399;
+  animation: ai-orb-spin 1.1s linear infinite;
+  will-change: transform;
+}
+
+.ai-orb-glow {
+  display: none;
+}
+
+.ai-orb-label {
+  position: relative;
+  z-index: 1;
+  animation: ai-orb-pulse 1.8s ease-in-out infinite;
+}
+
+.ai-orb-text {
+  animation: ai-orb-pulse 2s ease-in-out infinite;
+}
+
+/* نسخه دسکتاپ: گوی درخشان چندلایه هماهنگ با تم Zinc-Emerald (صفر box-shadow repaint) */
+@media (min-width: 768px) and (pointer: fine) {
+  .ai-orb-ring {
+    border: none;
+    box-shadow:
+      0 8px 18px 0 rgba(244, 244, 245, 0.45) inset,
+      0 18px 28px 0 rgba(16, 185, 129, 0.85) inset,
+      0 42px 48px 0 rgba(5, 150, 105, 0.7) inset;
+    animation: ai-orb-spin 2.2s linear infinite;
+  }
+
+  .ai-orb-glow {
+    display: block;
+    position: absolute;
+    inset: 4%;
+    border-radius: 9999px;
+    box-shadow:
+      0 8px 16px 0 rgba(52, 211, 153, 0.6) inset,
+      0 20px 30px 0 rgba(4, 120, 87, 0.65) inset,
+      0 0 24px 0 rgba(16, 185, 129, 0.18);
+    animation: ai-orb-spin-reverse 3.1s linear infinite;
+    will-change: transform;
+  }
+}
+
+@keyframes ai-orb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ai-orb-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes ai-orb-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-orb-ring,
+  .ai-orb-glow,
+  .ai-orb-label,
+  .ai-orb-text {
+    animation: none;
+  }
+}

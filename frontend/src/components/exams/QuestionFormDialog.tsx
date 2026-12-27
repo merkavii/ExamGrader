@@ -14,6 +14,7 @@ import type {
 } from "@/api/aiAssistant";
 import { questionTypeLabel } from "@/components/common/StatusBadges";
 import { QuestionImageEditor } from "@/components/common/QuestionImageBlock";
+import { AiGeneratingLoader } from "@/components/ui/ai-generating-loader";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -509,6 +510,19 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
                 )}
                 تولید
               </Button>
+            </div>
+          )}
+
+          {(generateAiQuestion.isPending || improveAiQuestion.isPending) && (
+            <div className="rounded-md border border-primary/30 bg-primary/5 p-3">
+              <AiGeneratingLoader
+                size="sm"
+                label={
+                  generateAiQuestion.isPending
+                    ? "در حال تولید سؤال با هوش مصنوعی..."
+                    : "در حال تصحیح و بهبود سؤال..."
+                }
+              />
             </div>
           )}
 

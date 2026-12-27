@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { FileText, ImagePlus, Lock, Sparkles } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { AiGeneratingLoader } from "@/components/ui/ai-generating-loader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -262,6 +263,18 @@ export function AnswerEntryPage() {
         isImagePending={extractFromImage.isPending}
         isPdfPending={extractFromPdf.isPending}
       />
+
+      {(extractWithAi.isPending || extractWithAiMulti.isPending) && (
+        <Card className="border-primary/30 bg-card/90">
+          <CardContent className="py-7">
+            <AiGeneratingLoader
+              size="md"
+              label="در حال خواندن و استخراج هوشمند پاسخ‌ها از برگه..."
+              sublabel="تصاویر به‌صورت موازی توسط Gemini Vision پردازش می‌شوند."
+            />
+          </CardContent>
+        </Card>
+      )}
 
       <div className={previewUrls.length > 0 ? "grid grid-cols-1 gap-6 lg:grid-cols-12" : ""}>
         {previewUrls.length > 0 && (
