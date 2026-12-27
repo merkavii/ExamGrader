@@ -16,7 +16,8 @@ import {
   Users,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { EmptyState, ErrorState } from "@/components/common/StateViews";
+import { DashboardSkeleton, ListRowsSkeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,7 +68,7 @@ export function DashboardPage() {
         }
       />
 
-      {isLoading && <LoadingState />}
+      {isLoading && <DashboardSkeleton />}
       {isError && <ErrorState error={error} />}
 
       {stats && (
@@ -126,7 +127,7 @@ export function DashboardPage() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {examsLoading && <LoadingState />}
+            {examsLoading && <ListRowsSkeleton rows={3} label="در حال بارگذاری آزمون‌های اخیر..." />}
             {!examsLoading && recentExams.length === 0 && (
               <EmptyState
                 title="هنوز آزمونی نساخته‌اید"
@@ -198,7 +199,7 @@ export function DashboardPage() {
             )}
           </CardHeader>
           <CardContent className="space-y-3">
-            {reviewLoading && <LoadingState />}
+            {reviewLoading && <ListRowsSkeleton rows={3} label="در حال بارگذاری صف بازبینی..." />}
             {!reviewLoading && urgentReviews.length === 0 && (
               <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-8 text-center">
                 <CheckCircle2 className="mb-2 h-8 w-8 text-primary" />

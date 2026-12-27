@@ -22,7 +22,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { EmptyState, ErrorState } from "@/components/common/StateViews";
+import { CardGridSkeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/common/PageHeader";
 import { GradingMethodBadge } from "@/components/common/StatusBadges";
 import { useExams } from "@/hooks/useExams";
@@ -87,7 +88,7 @@ export function ReviewQueuePage() {
         </TabsList>
 
         <TabsContent value="queue" className="mt-4">
-          {isLoading && <LoadingState />}
+          {isLoading && <CardGridSkeleton count={4} cols={2} label="در حال بارگذاری صف بازبینی..." />}
           {isError && <ErrorState error={error} />}
 
           {items && items.length === 0 && (
@@ -107,7 +108,7 @@ export function ReviewQueuePage() {
         </TabsContent>
 
         <TabsContent value="objections" className="mt-4">
-          {objLoading && <LoadingState />}
+          {objLoading && <CardGridSkeleton count={2} cols={2} label="در حال بارگذاری اعتراض‌ها..." />}
           {!objLoading && (!objections || objections.length === 0) && (
             <EmptyState
               title="اعتراضی ثبت نشده است"

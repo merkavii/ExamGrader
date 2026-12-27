@@ -26,7 +26,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { EmptyState, ErrorState } from "@/components/common/StateViews";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/common/PageHeader";
 import { useClasses } from "@/hooks/useClasses";
 import { useCreateStudent, useDeleteStudent, useStudents } from "@/hooks/useStudents";
@@ -90,7 +91,7 @@ export function StudentsListPage() {
         }
       />
 
-      {isLoading && <LoadingState />}
+      {isLoading && <TableSkeleton rows={5} cols={5} label="در حال بارگذاری دانش‌آموزان..." />}
       {isError && <ErrorState error={error} />}
 
       {students && students.length > 0 && (

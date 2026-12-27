@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/common/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { EmptyState, ErrorState } from "@/components/common/StateViews";
+import { CardGridSkeleton } from "@/components/ui/skeleton";
 import { useClasses } from "@/hooks/useClasses";
 import { useDeleteExam, useExams } from "@/hooks/useExams";
 
@@ -86,7 +87,7 @@ export function ExamsListPage() {
         />
       </div>
 
-      {isLoading && <LoadingState />}
+      {isLoading && <CardGridSkeleton count={6} cols={3} label="در حال بارگذاری آزمون‌ها..." />}
       {isError && <ErrorState error={error} />}
 
       {exams && exams.length === 0 && (

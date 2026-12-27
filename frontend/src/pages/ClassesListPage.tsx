@@ -13,7 +13,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/common/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { EmptyState, ErrorState } from "@/components/common/StateViews";
+import { CardGridSkeleton } from "@/components/ui/skeleton";
 import { useClasses, useCreateClass } from "@/hooks/useClasses";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -51,7 +52,7 @@ export function ClassesListPage() {
         />
       </div>
 
-      {isLoading && <LoadingState />}
+      {isLoading && <CardGridSkeleton count={6} cols={3} label="در حال بارگذاری کلاس‌ها..." />}
       {isError && <ErrorState error={error} />}
 
       {classes && classes.length === 0 && (

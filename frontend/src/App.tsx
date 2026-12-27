@@ -7,6 +7,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { Toaster } from "sonner";
 import { LoadingState } from "@/components/common/StateViews";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { RouteTitleSync } from "@/hooks/useDocumentTitle";
 import type { UserRole } from "@/types/domain";
@@ -85,11 +86,7 @@ const TeacherSubscriptionPage = lazy(() =>
 );
 
 function PageFallback() {
-  return (
-    <div className="flex min-h-[50vh] items-center justify-center">
-      <LoadingState label="در حال بارگذاری صفحه..." />
-    </div>
-  );
+  return <PageSkeleton label="در حال بارگذاری صفحه..." />;
 }
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
