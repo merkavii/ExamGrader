@@ -287,10 +287,11 @@ export function ConnectionsPage() {
       <Card>
         <Tabs
           value={activeTab}
+          dir="rtl"
           onValueChange={(v) => setActiveTab(v as "accepted" | "incoming" | "outgoing")}
         >
-          <CardHeader className="flex flex-col gap-3 border-b pb-3 sm:flex-row sm:items-center sm:justify-between">
-            <TabsList className="w-fit">
+          <CardHeader className="flex flex-col gap-3 border-b pb-3">
+            <TabsList className="flex w-full flex-wrap justify-start gap-1 sm:w-fit">
               <TabsTrigger value="accepted" className="gap-1.5 text-xs sm:text-sm">
                 <UserCheck className="h-3.5 w-3.5" />
                 {isStudent ? "معلمان من" : "دانش‌آموزان متصل"}

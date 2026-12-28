@@ -198,7 +198,7 @@ export function StudentDetailPage() {
                 </div>
 
                 {comparison && (
-                  <div className="grid grid-cols-3 gap-4 text-center">
+                  <div className="grid grid-cols-1 gap-3 text-center sm:grid-cols-3 sm:gap-4">
                     <div>
                       <p className="text-xs text-muted-foreground">نمره دانش‌آموز</p>
                       <p className="mt-1 text-2xl font-bold">{comparison.student_percentage}٪</p>

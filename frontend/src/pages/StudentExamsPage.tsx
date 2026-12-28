@@ -54,15 +54,15 @@ export function StudentExamsPage() {
           />
         </div>
 
-        <form onSubmit={handleOpenToken} className="flex gap-2">
+        <form onSubmit={handleOpenToken} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <Input
             dir="ltr"
-            className="w-64"
+            className="w-full sm:w-64"
             placeholder="ورود با لینک یا کد یکتای آزمون"
             value={linkInput}
             onChange={(e) => setLinkInput(e.target.value)}
           />
-          <Button type="submit" variant="outline" disabled={!linkInput.trim()}>
+          <Button type="submit" variant="outline" className="shrink-0" disabled={!linkInput.trim()}>
             باز کردن
           </Button>
         </form>

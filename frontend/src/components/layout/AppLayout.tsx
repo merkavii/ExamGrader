@@ -44,7 +44,7 @@ export function AppLayout() {
   const mobileLinks = user?.role === "student" ? STUDENT_MOBILE_LINKS : TEACHER_MOBILE_LINKS;
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen overflow-x-hidden">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
@@ -88,7 +88,7 @@ export function AppLayout() {
             </NavLink>
           ))}
         </nav>
-        <main id="main-content" className="container flex-1 py-6">
+        <main id="main-content" className="container min-w-0 flex-1 overflow-x-hidden py-4 sm:py-6">
           <Outlet />
         </main>
       </div>

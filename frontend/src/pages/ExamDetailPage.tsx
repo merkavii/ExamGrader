@@ -182,7 +182,7 @@ export function ExamDetailPage() {
                       className="fixed inset-0 z-40"
                       onClick={() => setMenuOpen(false)}
                     />
-                    <div className="absolute left-0 top-10 z-50 w-44 rounded-lg border bg-popover p-1 shadow-lg">
+                    <div className="absolute end-0 top-10 z-50 w-44 rounded-lg border bg-popover p-1 shadow-lg">
                       <button
                         type="button"
                         disabled={deleteExam.isPending}
@@ -251,7 +251,7 @@ export function ExamDetailPage() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} dir="rtl">
-        <TabsList className="no-print">
+        <TabsList className="no-print flex w-full flex-wrap justify-start gap-1 sm:w-fit">
           <TabsTrigger value="questions">
             سؤال‌ها ({formatFaNumber(exam.questions.length)})
           </TabsTrigger>
@@ -815,10 +815,10 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
     <div className="space-y-4">
       {/* نوار ابزار واحد */}
       <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3.5">
-          <div className="flex flex-wrap items-center gap-2">
+        <CardContent className="flex flex-col gap-3 p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
-              <SelectTrigger className="w-56">
+              <SelectTrigger className="w-full sm:w-56">
                 <SelectValue placeholder="انتخاب دانش‌آموز..." />
               </SelectTrigger>
               <SelectContent>
@@ -872,7 +872,7 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
                     className="fixed inset-0 z-40"
                     onClick={() => setCsvMenuOpen(false)}
                   />
-                  <div className="absolute left-0 top-11 z-50 w-52 rounded-lg border bg-popover p-1 shadow-lg">
+                  <div className="absolute end-0 top-11 z-50 w-52 rounded-lg border bg-popover p-1 shadow-lg">
                     <button
                       type="button"
                       onClick={() => {
@@ -971,7 +971,7 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
           description="دانش‌آموزان متصل یا اعضای کلاس هدف به‌طور خودکار اینجا نمایش داده می‌شوند."
         />
       ) : (
-        <div className="rounded-lg border bg-card">
+        <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -1510,7 +1510,7 @@ function PrintablePreviewBody({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 text-sm">
+          <div className="flex flex-wrap items-center gap-3 text-sm sm:gap-6">
             <label className="flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"

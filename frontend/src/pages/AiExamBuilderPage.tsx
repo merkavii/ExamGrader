@@ -250,9 +250,13 @@ export function AiExamBuilderPage() {
                 onValueChange={(v) => setSourceMode(v as "topic" | "source")}
                 dir="rtl"
               >
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="topic">بدون منبع (از روی موضوع)</TabsTrigger>
-                  <TabsTrigger value="source">با منبع (متن / PDF / تصویر)</TabsTrigger>
+                <TabsList className="grid w-full grid-cols-1 gap-1 sm:grid-cols-2">
+                  <TabsTrigger value="topic" className="w-full py-2">
+                    بدون منبع (از روی موضوع)
+                  </TabsTrigger>
+                  <TabsTrigger value="source" className="w-full py-2">
+                    با منبع (متن / PDF / تصویر)
+                  </TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="topic" className="space-y-4 pt-4">

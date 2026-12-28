@@ -69,7 +69,7 @@ export function ReviewQueuePage() {
       </div>
 
       <Tabs defaultValue="queue" dir="rtl">
-        <TabsList>
+        <TabsList className="flex w-full flex-wrap justify-start gap-1 sm:w-fit">
           <TabsTrigger value="queue" className="gap-1.5">
             صف بازبینی ({formatFaNumber(items?.length ?? 0)})
           </TabsTrigger>

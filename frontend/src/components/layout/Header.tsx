@@ -19,19 +19,22 @@ export function Header() {
   }
 
   return (
-    <header className="flex h-16 items-center justify-between gap-3 border-b bg-card px-5">
-      <div className="flex items-center gap-3">
+    <header className="flex h-16 items-center justify-between gap-2 border-b bg-card px-3 sm:gap-3 sm:px-5">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         {user && (
           <Link
             to="/profile"
-            className="flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent"
+            className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-sm hover:bg-accent sm:gap-2 sm:px-2"
           >
-            <UserCircle className="h-4 w-4 text-primary" />
-            <span className="font-medium">{user.full_name}</span>
+            <UserCircle className="h-4 w-4 shrink-0 text-primary" />
+            <span className="truncate font-medium">{user.full_name}</span>
             <span className="hidden text-xs text-muted-foreground sm:inline" dir="ltr">
               @{user.username}
             </span>
-            <Badge variant={user.role === "teacher" ? "default" : "secondary"}>
+            <Badge
+              variant={user.role === "teacher" ? "default" : "secondary"}
+              className="shrink-0"
+            >
               {user.role === "teacher" ? "معلم" : "دانش‌آموز"}
             </Badge>
           </Link>

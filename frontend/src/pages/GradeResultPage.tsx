@@ -191,7 +191,7 @@ export function GradeResultPage() {
                   از {formatFaNumber(summary.max_total_score)} نمره
                 </span>
               </div>
-              <div className="h-2.5 w-56 overflow-hidden rounded-full bg-secondary">
+              <div className="h-2.5 w-full max-w-[14rem] overflow-hidden rounded-full bg-secondary">
                 <div
                   className={`h-full rounded-full transition-all ${barColor}`}
                   style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
