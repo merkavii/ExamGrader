@@ -27,6 +27,8 @@ class UserORM(Base):
     ai_usage_month: Mapped[str | None] = mapped_column(String, nullable=True)
     ai_questions_used_this_month: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    admin_role: Mapped[str | None] = mapped_column(String, nullable=True)  # None | "admin" | "super_admin"
+    is_suspended: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
@@ -240,3 +242,46 @@ class GradeObjectionORM(Base):
     teacher_note: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class SubscriptionPlanORM(Base):
+    __tablename__ = "subscription_plans"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # "free" | "pro" | "school"
+    label_fa: Mapped[str] = mapped_column(String, nullable=False)
+    subtitle_fa: Mapped[str] = mapped_column(String, nullable=False, default="")
+    monthly_price_toman: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    yearly_price_toman: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_classes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_students: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_active_exams: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    monthly_ai_questions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_featured: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class PlatformSettingORM(Base):
+    __tablename__ = "platform_settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON, nullable=False)
+    description: Mapped[str] = mapped_column(String, nullable=False, default="")
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class AdminAuditLogORM(Base):
+    __tablename__ = "admin_audit_logs"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    actor_id: Mapped[str] = mapped_column(String, nullable=False)
+    actor_username: Mapped[str] = mapped_column(String, nullable=False)
+    actor_role: Mapped[str] = mapped_column(String, nullable=False)
+    action: Mapped[str] = mapped_column(String, nullable=False)
+    target_type: Mapped[str] = mapped_column(String, nullable=False)
+    target_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

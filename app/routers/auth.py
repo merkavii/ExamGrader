@@ -4,7 +4,8 @@
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from app.dependencies import CurrentUserDep, UserRepositoryDep
+from app.dependencies import CurrentUserDep, DbSession, UserRepositoryDep
+from infrastructure.database.models import PlatformSettingORM
 from app.schemas import (
     AuthTokenResponse,
     ChangePasswordRequest,
@@ -42,9 +43,13 @@ def _enforce_rate_limit(http_request: Request, action: str, identifier: str = ""
 def register(
     request: RegisterRequest,
     http_request: Request,
+    session: DbSession,
     user_repository: UserRepositoryDep,
 ) -> AuthTokenResponse:
     _enforce_rate_limit(http_request, "register")
+    reg_setting = session.get(PlatformSettingORM, "registration_enabled")
+    if reg_setting and isinstance(reg_setting.value, dict) and reg_setting.value.get("enabled") is False:
+        raise HTTPException(status_code=403, detail="ثبت‌نام جدید در حال حاضر توسط مدیریت غیرفعال است.")
     try:
         user = user_repository.create_user(
             username=request.username,
@@ -76,6 +81,10 @@ def login(
     if not user:
         raise HTTPException(
             status_code=401, detail="نام کاربری/کد یا رمز عبور نادرست است."
+        )
+    if user.is_suspended:
+        raise HTTPException(
+            status_code=403, detail="حساب کاربری شما موقتاً مسدود شده است. با پشتیبانی تماس بگیرید."
         )
     if user.role == UserRole.TEACHER:
         user_repository.claim_legacy_teacher_records(user.id)

@@ -22,7 +22,22 @@ export interface SubscriptionStatus {
   limits: SubscriptionLimits;
 }
 
+export interface PublicSubscriptionPlan {
+  id: AIPlanTier;
+  label_fa: string;
+  subtitle_fa: string;
+  monthly_price_toman: number;
+  yearly_price_toman: number;
+  max_classes: number | null;
+  max_students: number | null;
+  max_active_exams: number | null;
+  monthly_ai_questions: number | null;
+  is_featured: boolean;
+}
+
 export const subscriptionApi = {
+  getPlans: () => apiRequest<PublicSubscriptionPlan[]>("/subscription/plans"),
+
   getMe: () => apiRequest<SubscriptionStatus>("/subscription/me"),
 
   selectPlan: (plan: AIPlanTier, billing_cycle: "monthly" | "yearly" = "monthly") =>

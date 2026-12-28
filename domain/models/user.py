@@ -55,6 +55,9 @@ class UserProfile(BaseModel):
     ai_usage_month: str | None = None
     ai_questions_used_this_month: int = 0
     token_version: int = 0
+    admin_role: str | None = None  # None | "admin" | "super_admin"
+    is_suspended: bool = False
+    impersonated_by: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     @field_validator("username")

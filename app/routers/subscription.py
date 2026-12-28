@@ -6,8 +6,11 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException
 
+from sqlalchemy import select
+
 from ai.model_registry import PLAN_LABEL_FA, is_unrestricted_user, normalize_plan
-from app.dependencies import TeacherOrLegacyDep, UserRepositoryDep
+from app.dependencies import DbSession, TeacherOrLegacyDep, UserRepositoryDep
+from infrastructure.database.models import SubscriptionPlanORM
 from app.schemas import (
     SubscriptionLimits,
     SubscriptionSelectRequest,
@@ -56,6 +59,47 @@ def get_effective_plan_for_user(user) -> tuple[str, bool]:
         if exp_utc < datetime.now(timezone.utc):
             plan = "free"
     return plan, False
+
+
+@router.get("/plans")
+def list_public_subscription_plans(session: DbSession) -> list[dict]:
+    """لیست عمومی و زنده پلن‌ها و قیمت‌ها (قابل ویرایش توسط سوپرادمین)."""
+    order = {"free": 0, "pro": 1, "school": 2}
+    rows = sorted(
+        session.scalars(select(SubscriptionPlanORM)).all(),
+        key=lambda p: order.get(p.id, 99),
+    )
+    if not rows:
+        return [
+            {
+                "id": pid,
+                "label_fa": PLAN_LABEL_FA[pid],
+                "subtitle_fa": "",
+                "monthly_price_toman": 0 if pid == "free" else (290000 if pid == "pro" else 790000),
+                "yearly_price_toman": 0 if pid == "free" else (232000 if pid == "pro" else 632000),
+                "max_classes": PLAN_LIMITS[pid].max_classes,
+                "max_students": PLAN_LIMITS[pid].max_students,
+                "max_active_exams": PLAN_LIMITS[pid].max_active_exams,
+                "monthly_ai_questions": PLAN_LIMITS[pid].monthly_ai_questions,
+                "is_featured": pid == "pro",
+            }
+            for pid in ("free", "pro", "school")
+        ]
+    return [
+        {
+            "id": p.id,
+            "label_fa": p.label_fa,
+            "subtitle_fa": p.subtitle_fa,
+            "monthly_price_toman": p.monthly_price_toman,
+            "yearly_price_toman": p.yearly_price_toman,
+            "max_classes": p.max_classes,
+            "max_students": p.max_students,
+            "max_active_exams": p.max_active_exams,
+            "monthly_ai_questions": p.monthly_ai_questions,
+            "is_featured": bool(p.is_featured),
+        }
+        for p in rows
+    ]
 
 
 @router.get("/me", response_model=SubscriptionStatusResponse)

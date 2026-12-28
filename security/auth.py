@@ -87,15 +87,28 @@ def _b64url_decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + padding)
 
 
-def create_access_token(user_id: str, role: str, token_version: int = 0) -> str:
+def create_access_token(
+    user_id: str,
+    role: str,
+    token_version: int = 0,
+    scope: str = "app",
+    impersonated_by: str | None = None,
+    expires_minutes: int | None = None,
+) -> str:
     settings = get_settings()
-    exp = datetime.now(timezone.utc) + timedelta(hours=settings.auth_token_expire_hours)
-    payload = {
+    if expires_minutes is not None:
+        exp = datetime.now(timezone.utc) + timedelta(minutes=max(1, expires_minutes))
+    else:
+        exp = datetime.now(timezone.utc) + timedelta(hours=settings.auth_token_expire_hours)
+    payload: dict[str, object] = {
         "sub": user_id,
         "role": role,
         "tv": int(token_version),
+        "scope": scope,
         "exp": int(exp.timestamp()),
     }
+    if impersonated_by:
+        payload["imp_by"] = impersonated_by
     payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     sig = hmac.new(_get_signing_key(), payload_b64.encode("ascii"), hashlib.sha256).digest()
     return f"{payload_b64}.{_b64url_encode(sig)}"

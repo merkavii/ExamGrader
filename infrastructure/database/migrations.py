@@ -45,6 +45,10 @@ def run_migrations(engine: Engine) -> None:
             _add_column_if_missing(
                 conn, "users", user_cols, "token_version", "INTEGER NOT NULL DEFAULT 0"
             )
+            _add_column_if_missing(conn, "users", user_cols, "admin_role", "VARCHAR")
+            _add_column_if_missing(
+                conn, "users", user_cols, "is_suspended", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
+            )
 
         exam_cols = _existing_columns(conn, "exams")
         if exam_cols:
@@ -146,6 +150,10 @@ def run_migrations(engine: Engine) -> None:
             "CREATE INDEX IF NOT EXISTS ix_student_exam_pub_student_id ON student_exam_publications (student_id)",
             "CREATE INDEX IF NOT EXISTS ix_grade_objections_exam_id ON grade_objections (exam_id)",
             "CREATE INDEX IF NOT EXISTS ix_grade_objections_student_id ON grade_objections (student_id)",
+            "CREATE INDEX IF NOT EXISTS ix_users_admin_role ON users (admin_role)",
+            "CREATE INDEX IF NOT EXISTS ix_users_is_suspended ON users (is_suspended)",
+            "CREATE INDEX IF NOT EXISTS ix_admin_audit_logs_actor_id ON admin_audit_logs (actor_id)",
+            "CREATE INDEX IF NOT EXISTS ix_admin_audit_logs_created_at ON admin_audit_logs (created_at)",
         ]
         for idx_sql in perf_indexes:
             try:
@@ -153,3 +161,49 @@ def run_migrations(engine: Engine) -> None:
             except Exception:
                 # Table may not exist in minimal unit-test schemas
                 pass
+
+        # ? مقداردهی اولیه پلن‌های اشتراک و تنظیمات پلتفرم در صورت خالی بودن
+        try:
+            existing_plans = conn.execute(text("SELECT COUNT(*) FROM subscription_plans")).scalar() or 0
+            if existing_plans == 0:
+                default_plans = [
+                    ("free", "پایه (رایگان)", "مناسب برای شروع و آزمایش سامانه با یک کلاس کوچک", 0, 0, 2, 20, 3, 5, False),
+                    ("pro", "حرفه‌ای (Pro)", "پیشنهادی برای دبیران فعال، معلمان خصوصی و کلاس‌های پرتعداد", 290000, 232000, 10, 150, None, 150, True),
+                    ("school", "مدرسه و آموزشگاه", "مناسب مدارس، آموزشگاه‌ها و دبیران با ظرفیت بسیار بالا", 790000, 632000, None, None, None, None, False),
+                ]
+                for pid, label, sub, mp, yp, mc, ms, me, mai, feat in default_plans:
+                    conn.execute(
+                        text(
+                            "INSERT INTO subscription_plans "
+                            "(id, label_fa, subtitle_fa, monthly_price_toman, yearly_price_toman, "
+                            "max_classes, max_students, max_active_exams, monthly_ai_questions, is_featured) "
+                            "VALUES (:id, :label, :sub, :mp, :yp, :mc, :ms, :me, :mai, :feat)"
+                        ),
+                        {"id": pid, "label": label, "sub": sub, "mp": mp, "yp": yp, "mc": mc, "ms": ms, "me": me, "mai": mai, "feat": feat},
+                    )
+        except Exception:
+            pass
+
+        try:
+            import json as _json
+
+            default_settings = [
+                ("maintenance_mode", {"enabled": False}, "فعال‌سازی حالت تعمیرات و توقف موقت دسترسی کاربران عادی"),
+                ("registration_enabled", {"enabled": True}, "اجازه ثبت‌نام کاربران جدید در سامانه"),
+                ("allow_demo_plan_switching", {"enabled": True}, "اجازه تغییر دمو پلن توسط معلم (در محیط عملیاتی خاموش شود)"),
+                ("announcement_banner", {"enabled": False, "text": ""}, "پیام اطلاع‌رسانی عمومی در بالای پنل کاربران"),
+            ]
+            for key, val, desc in default_settings:
+                exists = conn.execute(
+                    text("SELECT 1 FROM platform_settings WHERE key = :k"), {"k": key}
+                ).first()
+                if not exists:
+                    conn.execute(
+                        text(
+                            "INSERT INTO platform_settings (key, value, description) "
+                            "VALUES (:k, :v, :d)"
+                        ),
+                        {"k": key, "v": _json.dumps(val, ensure_ascii=False), "d": desc},
+                    )
+        except Exception:
+            pass

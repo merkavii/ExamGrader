@@ -6,6 +6,8 @@
 // ? هیچ صفحه‌ای دوباره Sidebar/Header نمی‌سازد.
 
 import { NavLink, Outlet } from "react-router-dom";
+import { ShieldAlert } from "lucide-react";
+import { exitImpersonationSession, getImpersonationMeta } from "@/api/admin";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIncomingConnectionCount } from "@/hooks/useConnections";
 import { useDashboardStats } from "@/hooks/useDashboardStats";
@@ -42,6 +44,7 @@ export function AppLayout() {
   const { data: summary } = useDashboardStats(isTeacher);
   const reviewCount = isTeacher ? summary?.needs_review_count ?? 0 : 0;
   const mobileLinks = user?.role === "student" ? STUDENT_MOBILE_LINKS : TEACHER_MOBILE_LINKS;
+  const impMeta = getImpersonationMeta();
 
   return (
     <div className="flex min-h-screen overflow-x-hidden">
@@ -53,6 +56,25 @@ export function AppLayout() {
       </a>
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
+        {impMeta && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs text-amber-200">
+            <span className="flex items-center gap-1.5 font-medium">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
+              حالت پشتیبانی: وارد حساب <bdi dir="ltr">@{impMeta.targetUsername}</bdi> (توسط{" "}
+              <bdi dir="ltr">@{impMeta.adminUsername}</bdi>)
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                exitImpersonationSession();
+                window.location.href = "/admin";
+              }}
+              className="rounded-md border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 font-semibold hover:bg-amber-500/30"
+            >
+              بازگشت به پنل ادمین
+            </button>
+          </div>
+        )}
         <Header />
         <nav
           aria-label="منوی موبایل"

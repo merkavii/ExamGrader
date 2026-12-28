@@ -121,11 +121,18 @@ def get_optional_current_user(
     payload = decode_access_token(token)
     if not payload or "sub" not in payload:
         raise HTTPException(status_code=401, detail="توکن نامعتبر یا منقضی شده است.")
+    if payload.get("scope") == "admin_console":
+        raise HTTPException(status_code=403, detail="توکن پنل مدیریت برای این بخش مجاز نیست.")
     user = user_repository.get_by_id(payload["sub"])
     if not user:
         raise HTTPException(status_code=401, detail="کاربر یافت نشد.")
     if int(payload.get("tv", 0)) != int(getattr(user, "token_version", 0)):
         raise HTTPException(status_code=401, detail="نشست شما منقضی یا خارج شده است.")
+    if getattr(user, "is_suspended", False):
+        raise HTTPException(status_code=403, detail="این حساب کاربری مسدود شده است.")
+    imp_by = payload.get("imp_by")
+    if isinstance(imp_by, str) and imp_by:
+        user = user.model_copy(update={"impersonated_by": imp_by})
     return user
 
 
@@ -172,9 +179,45 @@ OptionalCurrentUserDep = Annotated[
 CurrentUserDep = Annotated[UserProfile, Depends(get_current_user)]
 TeacherUserDep = Annotated[UserProfile, Depends(require_teacher)]
 StudentUserDep = Annotated[UserProfile, Depends(require_student)]
+def _verify_admin_console_token(
+    user_repository: UserRepositoryDep,
+    authorization: Annotated[str | None, Header()] = None,
+) -> UserProfile:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="ورود مستقل به پنل مدیریت الزامی است.")
+    token = authorization.split(" ", 1)[1].strip()
+    payload = decode_access_token(token)
+    if not payload or "sub" not in payload:
+        raise HTTPException(status_code=401, detail="توکن پنل مدیریت نامعتبر یا منقضی شده است.")
+    if payload.get("scope") != "admin_console":
+        raise HTTPException(status_code=403, detail="برای این بخش باید از صفحه ورود پنل مدیریت وارد شوید.")
+    user = user_repository.get_by_id(payload["sub"])
+    if not user:
+        raise HTTPException(status_code=401, detail="کاربر یافت نشد.")
+    if int(payload.get("tv", 0)) != int(getattr(user, "token_version", 0)):
+        raise HTTPException(status_code=401, detail="نشست مدیریت منقضی شده است.")
+    if getattr(user, "is_suspended", False):
+        raise HTTPException(status_code=403, detail="حساب مدیریت مسدود شده است.")
+    if getattr(user, "admin_role", None) not in ("admin", "super_admin"):
+        raise HTTPException(status_code=403, detail="مجوز دسترسی به پنل مدیریت لغو شده است.")
+    return user
+
+
+def _require_super_admin(
+    admin_user: Annotated[UserProfile, Depends(_verify_admin_console_token)],
+) -> UserProfile:
+    if admin_user.admin_role != "super_admin":
+        raise HTTPException(
+            status_code=403, detail="این عملیات فقط در اختیار سوپرادمین است."
+        )
+    return admin_user
+
+
 TeacherOrLegacyDep = Annotated[
     UserProfile | None, Depends(require_teacher_if_authenticated)
 ]
+AdminConsoleDep = Annotated[UserProfile, Depends(_verify_admin_console_token)]
+SuperAdminDep = Annotated[UserProfile, Depends(_require_super_admin)]
 
 
 def get_llm_client() -> LLMClient:

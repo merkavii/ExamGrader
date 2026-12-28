@@ -16,6 +16,12 @@ import type { UserRole } from "@/types/domain";
 const AiExamBuilderPage = lazy(() =>
   import("@/pages/AiExamBuilderPage").then((m) => ({ default: m.AiExamBuilderPage }))
 );
+const AdminLoginPage = lazy(() =>
+  import("@/pages/AdminLoginPage").then((m) => ({ default: m.AdminLoginPage }))
+);
+const AdminConsolePage = lazy(() =>
+  import("@/pages/AdminConsolePage").then((m) => ({ default: m.AdminConsolePage }))
+);
 const AnswerEntryPage = lazy(() =>
   import("@/pages/AnswerEntryPage").then((m) => ({ default: m.AnswerEntryPage }))
 );
@@ -134,6 +140,8 @@ export function App() {
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/admin" element={<AdminConsolePage />} />
 
           <Route
             element={

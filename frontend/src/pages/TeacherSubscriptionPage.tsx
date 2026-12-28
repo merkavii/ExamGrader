@@ -2,10 +2,11 @@
 // *                       TeacherSubscriptionPage (UI Only)
 // * ==============================================================================
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Crown, ShieldCheck, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
+import type { PublicSubscriptionPlan } from "@/api/subscription";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
-import { useSelectSubscriptionPlan, useSubscription } from "@/hooks/useSubscription";
-import { formatFaNumber } from "@/lib/formatNumber";
+import {
+  useSelectSubscriptionPlan,
+  useSubscription,
+  useSubscriptionPlans,
+} from "@/hooks/useSubscription";
+import { formatFaNumber, toPersianDigits } from "@/lib/formatNumber";
 import { cn } from "@/lib/utils";
 
 type PlanId = "free" | "pro" | "school";
@@ -114,15 +119,60 @@ function loadSavedPlan(userId?: string): PlanId {
   return "free";
 }
 
+function formatPriceToman(amount: number): string {
+  if (amount <= 0) return "رایگان";
+  const withSeparators = amount.toLocaleString("en-US").replace(/,/g, "٬");
+  return `${toPersianDigits(withSeparators)} تومان / ماه`;
+}
+
+function mergeLivePlan(
+  fallback: SubscriptionPlan,
+  live?: PublicSubscriptionPlan
+): SubscriptionPlan {
+  if (!live) return fallback;
+  const classTxt =
+    live.max_classes === null
+      ? "کلاس نامحدود"
+      : `ساخت تا ${formatFaNumber(live.max_classes)} کلاس`;
+  const studentTxt =
+    live.max_students === null
+      ? "دانش‌آموز متصل نامحدود"
+      : `${formatFaNumber(live.max_students)} دانش‌آموز متصل`;
+  const examTxt =
+    live.max_active_exams === null
+      ? "آزمون فعال نامحدود"
+      : `حداکثر ${formatFaNumber(live.max_active_exams)} آزمون فعال همزمان`;
+  const aiTxt =
+    live.monthly_ai_questions === null
+      ? "سهمیه نامحدود تولید و بهبود سؤال با AI"
+      : `سهمیه تولید/بهبود سؤال با AI (تا ${formatFaNumber(live.monthly_ai_questions)} سؤال در ماه)`;
+
+  return {
+    ...fallback,
+    name: live.label_fa || fallback.name,
+    subtitle: live.subtitle_fa || fallback.subtitle,
+    monthlyPriceLabel: formatPriceToman(live.monthly_price_toman),
+    yearlyPriceLabel: formatPriceToman(live.yearly_price_toman),
+    featured: live.is_featured,
+    features: [`${classTxt} و ${studentTxt}`, examTxt, aiTxt, ...fallback.features.slice(3)],
+  };
+}
+
 export function TeacherSubscriptionPage() {
   const { user } = useAuth();
   const [billing, setBilling] = useState<BillingCycle>("monthly");
   const [celebratingPlan, setCelebratingPlan] = useState<SubscriptionPlan | null>(null);
   const { data: subStatus } = useSubscription(Boolean(user));
+  const { data: livePlans } = useSubscriptionPlans();
   const selectPlan = useSelectSubscriptionPlan();
 
+  const plans = useMemo(() => {
+    const byId = new Map((livePlans ?? []).map((p) => [p.id, p]));
+    return PLANS.map((p) => mergeLivePlan(p, byId.get(p.id)));
+  }, [livePlans]);
+
   const activePlanId: PlanId = subStatus?.plan ?? loadSavedPlan(user?.id);
-  const activePlan = PLANS.find((p) => p.id === activePlanId) ?? PLANS[0];
+  const activePlan = plans.find((p) => p.id === activePlanId) ?? plans[0];
 
   function handleSelectPlan(plan: SubscriptionPlan) {
     selectPlan.mutate(
@@ -220,7 +270,7 @@ export function TeacherSubscriptionPage() {
 
       {/* گرید کارت‌های اشتراک */}
       <div className="grid gap-6 md:grid-cols-3">
-        {PLANS.map((plan) => {
+        {plans.map((plan) => {
           const isActive = plan.id === activePlanId;
           const priceLabel =
             billing === "yearly" ? plan.yearlyPriceLabel : plan.monthlyPriceLabel;

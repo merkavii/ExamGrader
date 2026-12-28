@@ -39,6 +39,8 @@ def user_from_orm(orm_user: UserORM) -> UserProfile:
         ai_usage_month=getattr(orm_user, "ai_usage_month", None),
         ai_questions_used_this_month=int(getattr(orm_user, "ai_questions_used_this_month", 0) or 0),
         token_version=int(getattr(orm_user, "token_version", 0) or 0),
+        admin_role=getattr(orm_user, "admin_role", None),
+        is_suspended=bool(getattr(orm_user, "is_suspended", False)),
         created_at=orm_user.created_at,
     )
 

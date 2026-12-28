@@ -9,6 +9,8 @@ const APP_SUFFIX = "سامانه هوشمند تصحیح آزمون";
 
 const ROUTE_TITLES: Array<{ pattern: string; title: string }> = [
   { pattern: "/login", title: "ورود و ثبت‌نام" },
+  { pattern: "/admin/login", title: "ورود پنل مدیریت امنیتی" },
+  { pattern: "/admin", title: "پنل مدیریت سامانه" },
   { pattern: "/", title: "داشبورد معلم" },
   { pattern: "/classes", title: "کلاس‌ها" },
   { pattern: "/classes/:classId", title: "جزئیات کلاس" },

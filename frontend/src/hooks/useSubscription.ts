@@ -6,6 +6,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { subscriptionApi } from "@/api/subscription";
 import type { AIPlanTier } from "@/api/aiAssistant";
 
+export function useSubscriptionPlans() {
+  return useQuery({
+    queryKey: ["subscription", "plans"],
+    queryFn: subscriptionApi.getPlans,
+    staleTime: 60_000,
+  });
+}
+
 export function useSubscription(enabled = true) {
   return useQuery({
     queryKey: ["subscription", "me"],
