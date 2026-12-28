@@ -477,7 +477,19 @@ export function AiExamBuilderPage() {
                     }
                   />
                 </div>
-                <div className="flex shrink-0 items-center gap-2 pt-5">
+                <div className="flex flex-wrap shrink-0 items-center gap-2 pt-5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-destructive"
+                    onClick={() => {
+                      setDraft(null);
+                      navigate("/exams");
+                    }}
+                    disabled={saving}
+                  >
+                    انصراف
+                  </Button>
                   <Button variant="outline" onClick={() => setDraft(null)} disabled={saving}>
                     بازگشت و تولید مجدد
                   </Button>

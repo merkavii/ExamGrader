@@ -282,8 +282,10 @@ class ExamSheetRenderer:
                 return base + 1.4
             case QuestionType.NUMERIC:
                 return base + 1.8
-            case QuestionType.SHORT_ANSWER | QuestionType.FILL_IN_BLANK:
+            case QuestionType.SHORT_ANSWER:
                 return base + 2.6
+            case QuestionType.FILL_IN_BLANK:
+                return base + 0.9
             case QuestionType.MATCHING:
                 pairs_cnt = len(question.correct_answer.matching_pairs or {})
                 return base + max(2, pairs_cnt) * 1.3 + 1.5
@@ -441,8 +443,10 @@ class ExamSheetRenderer:
             h += int(42 * scale)
         elif question.question_type == QuestionType.NUMERIC:
             h += int(52 * scale) if opts.include_answer_boxes else int(24 * scale)
-        elif question.question_type in (QuestionType.SHORT_ANSWER, QuestionType.FILL_IN_BLANK):
+        elif question.question_type == QuestionType.SHORT_ANSWER:
             h += int(72 * scale) if opts.include_answer_boxes else int(28 * scale)
+        elif question.question_type == QuestionType.FILL_IN_BLANK:
+            h += int(14 * scale)
         elif question.question_type == QuestionType.MATCHING:
             pair_count = max(2, len(question.correct_answer.matching_pairs or {}))
             h += pair_count * int(38 * scale) + int(38 * scale)
@@ -751,46 +755,29 @@ class ExamSheetRenderer:
         elif question.question_type == QuestionType.NUMERIC:
             if opts.include_answer_boxes:
                 box_h = int(40 * scale)
-                box_w = int(260 * scale)
+                box_w = int(220 * scale)
                 draw.rounded_rectangle(
                     [right_x - pad - box_w, y, right_x - pad, y + box_h],
                     radius=int(6 * scale),
                     outline=(160, 170, 188),
                     width=max(1, int(scale)),
                 )
-                hint = "پاسخ عددی:"
+                # واحد را (در صورت وجود) بیرون کادر نمایش می‌دهیم تا داخل کادر کاملاً خالی بماند
                 if question.correct_answer.unit:
-                    hint = f"پاسخ ({question.correct_answer.unit}):"
-                self._draw_rtl_text(
-                    draw,
-                    (right_x - pad - int(10 * scale), y + int(9 * scale)),
-                    hint,
-                    font_meta,
-                    fill=(120, 128, 142),
-                )
+                    self._draw_rtl_text(
+                        draw,
+                        (right_x - pad - box_w - int(10 * scale), y + int(9 * scale)),
+                        question.correct_answer.unit,
+                        font_meta,
+                        fill=(95, 105, 120),
+                    )
                 y += box_h + int(8 * scale)
             else:
                 y += int(18 * scale)
 
         elif question.question_type == QuestionType.FILL_IN_BLANK:
-            if opts.include_answer_boxes:
-                box_h = int(48 * scale)
-                draw.rounded_rectangle(
-                    [left_x + pad, y, right_x - pad, y + box_h],
-                    radius=int(6 * scale),
-                    outline=(175, 184, 198),
-                    width=max(1, int(scale)),
-                )
-                self._draw_rtl_text(
-                    draw,
-                    (right_x - pad - int(10 * scale), y + int(12 * scale)),
-                    "پاسخ جاخالی:  ................................................",
-                    font_meta,
-                    fill=(120, 128, 142),
-                )
-                y += box_h + int(8 * scale)
-            else:
-                y += int(20 * scale)
+            # جای خالی داخل خود متن سؤال با خط‌چین نمایش داده می‌شود؛ نیازی به کادر اضافه نیست.
+            y += int(10 * scale)
 
         elif question.question_type == QuestionType.SHORT_ANSWER:
             if opts.include_answer_boxes:
