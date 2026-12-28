@@ -106,13 +106,17 @@ export function GradeResultPage() {
                       <Badge variant="secondary">تصحیح‌نشده</Badge>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-2 text-sm">
+                  <CardContent className="space-y-3 text-sm">
                     <QuestionContentWithImage questionText={q.question_text} image={q.image} />
-                    <div className="rounded-md border bg-muted/30 p-3">
-                      <p className="mb-1 text-xs font-medium text-muted-foreground">
-                        پاسخ دانش‌آموز:
-                      </p>
-                      <p dir="auto">
+                    <div className="rounded-lg border border-sky-500/40 bg-sky-500/[0.08] p-3.5 shadow-sm">
+                      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                        <span>پاسخ ثبت‌شدهٔ دانش‌آموز</span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium">
+                          <Lock className="h-3 w-3" />
+                          غیرقابل تغییر
+                        </span>
+                      </div>
+                      <p dir="auto" className="text-[15px] font-semibold text-foreground">
                         {ans ? formatAnswerContent(ans.answer_content) : "پاسخی ثبت نشده"}
                       </p>
                     </div>
@@ -175,10 +179,10 @@ export function GradeResultPage() {
       />
 
       {summary && (
-        <Card className="border-primary/20 bg-gradient-to-l from-primary/5 via-card to-card">
-          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">جمع نمره کسب‌شده</p>
+        <Card className="overflow-hidden border-primary/30 bg-gradient-to-l from-primary/10 via-card to-card shadow-sm">
+          <CardContent className="flex flex-wrap items-center justify-between gap-5 p-5">
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold text-muted-foreground">جمع نمره کسب‌شده</p>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-extrabold text-foreground">
                   {formatFaNumber(summary.total_score)}
@@ -187,7 +191,7 @@ export function GradeResultPage() {
                   از {formatFaNumber(summary.max_total_score)} نمره
                 </span>
               </div>
-              <div className="h-2.5 w-52 overflow-hidden rounded-full bg-muted">
+              <div className="h-2.5 w-56 overflow-hidden rounded-full bg-secondary">
                 <div
                   className={`h-full rounded-full transition-all ${barColor}`}
                   style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
@@ -195,22 +199,41 @@ export function GradeResultPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="text-left">
-                <p className="text-xs text-muted-foreground">درصد کل</p>
-                <Badge
-                  variant={pct >= 50 ? "success" : "warning"}
-                  className="mt-1 px-3 py-1 text-base font-bold"
-                >
-                  {formatFaNumber(pct)}٪
-                </Badge>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/[0.08] px-3.5 py-2 text-center">
+                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  پاسخ کامل
+                </p>
+                <p className="mt-0.5 text-lg font-bold text-foreground">
+                  {formatFaNumber(
+                    results.filter((r) => r.score >= r.max_score && r.max_score > 0).length
+                  )}
+                </p>
               </div>
-              <div className="text-left">
-                <p className="text-xs text-muted-foreground">سؤالات نیازمند بازبینی</p>
-                <p className="mt-1 text-center text-sm font-semibold">
-                  {summary.needs_review_question_count > 0
-                    ? `${formatFaNumber(summary.needs_review_question_count)} مورد`
-                    : "ندارد"}
+              <div className="rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3.5 py-2 text-center">
+                <p className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                  نمره صفر
+                </p>
+                <p className="mt-0.5 text-lg font-bold text-foreground">
+                  {formatFaNumber(results.filter((r) => r.score === 0).length)}
+                </p>
+              </div>
+              <div
+                className={`rounded-lg border px-3.5 py-2 text-center ${
+                  summary.needs_review_question_count > 0
+                    ? "border-amber-500/45 bg-amber-500/[0.12]"
+                    : "border-border bg-secondary/60"
+                }`}
+              >
+                <p className="text-[11px] font-medium text-muted-foreground">نیازمند بازبینی</p>
+                <p className="mt-0.5 text-lg font-bold text-foreground">
+                  {formatFaNumber(summary.needs_review_question_count)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-sky-500/35 bg-sky-500/[0.1] px-4 py-2 text-center">
+                <p className="text-[11px] font-medium text-sky-700 dark:text-sky-300">درصد کل</p>
+                <p className="mt-0.5 text-xl font-extrabold text-foreground">
+                  {formatFaNumber(pct)}٪
                 </p>
               </div>
             </div>
@@ -224,15 +247,37 @@ export function GradeResultPage() {
           const studentAnswer = answerByQuestion.get(result.question_id);
           const isFull = result.score >= result.max_score && result.max_score > 0;
           const isZero = result.score === 0;
+          const needsReview = result.status === "needs_review";
+          const accentStripe = needsReview
+            ? "border-s-4 border-s-amber-400"
+            : isFull
+              ? "border-s-4 border-s-emerald-500"
+              : isZero
+                ? "border-s-4 border-s-rose-500"
+                : "border-s-4 border-s-amber-500";
+          const headerTint = needsReview
+            ? "bg-amber-500/[0.06]"
+            : isFull
+              ? "bg-emerald-500/[0.05]"
+              : isZero
+                ? "bg-rose-500/[0.05]"
+                : "bg-amber-500/[0.04]";
+          const conf = Math.min(100, Math.max(0, result.confidence.final_score));
 
           return (
-            <Card key={result.id}>
-              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
-                <div className="min-w-0 flex-1 space-y-1">
+            <Card key={result.id} className={`overflow-hidden ${accentStripe}`}>
+              <CardHeader
+                className={`flex flex-row flex-wrap items-start justify-between gap-3 border-b border-border/70 pb-3 ${headerTint}`}
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>سؤال {formatFaNumber(idx + 1)}</span>
+                    <span className="rounded bg-background/80 px-2 py-0.5 font-semibold text-foreground">
+                      سؤال {formatFaNumber(idx + 1)}
+                    </span>
                     {question && (
-                      <Badge variant="outline">{questionTypeLabel(question.question_type)}</Badge>
+                      <Badge variant="outline" className="bg-background/60">
+                        {questionTypeLabel(question.question_type)}
+                      </Badge>
                     )}
                     <GradingStatusBadge status={result.status} />
                     <GradingMethodBadge method={result.grading_method} />
@@ -240,14 +285,14 @@ export function GradeResultPage() {
                   <QuestionContentWithImage
                     questionText={question?.question_text ?? "سؤال"}
                     image={question?.image}
-                    className="pt-1 text-sm font-semibold"
+                    className="pt-1 text-[15px] font-semibold leading-relaxed"
                   />
                 </div>
 
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <Badge
                     variant={isFull ? "success" : isZero ? "destructive" : "warning"}
-                    className="px-3 py-1 text-sm font-bold"
+                    className="px-3.5 py-1 text-sm font-bold shadow-sm"
                   >
                     {formatFaNumber(result.score)} از {formatFaNumber(result.max_score)}
                   </Badge>
@@ -255,41 +300,62 @@ export function GradeResultPage() {
                 </div>
               </CardHeader>
 
-              <CardContent className="space-y-3 text-sm">
+              <CardContent className="space-y-3 pt-4 text-sm">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="rounded-lg border bg-muted/40 p-3">
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  {/* پاسخ ثبت‌شدهٔ دانش‌آموز: برجسته‌ترین کادر برای دید سریع معلم */}
+                  <div className="rounded-lg border border-sky-500/45 bg-sky-500/[0.09] p-3.5 shadow-sm">
+                    <div className="flex items-center justify-between gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
                       <span>پاسخ ثبت‌شدهٔ دانش‌آموز</span>
-                      <span className="inline-flex items-center gap-1 text-[11px]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium">
                         <Lock className="h-3 w-3" />
                         غیرقابل تغییر
                       </span>
                     </div>
-                    <p className="mt-1.5 font-medium text-foreground">
+                    <p
+                      dir="auto"
+                      className={`mt-2 text-[15px] font-semibold ${
+                        studentAnswer ? "text-foreground" : "italic text-muted-foreground"
+                      }`}
+                    >
                       {studentAnswer ? formatAnswerContent(studentAnswer.answer_content) : "پاسخی ثبت نشده"}
                     </p>
                   </div>
 
                   {question && (
-                    <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3">
-                      <div className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
+                    <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/[0.08] p-3.5">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         <span>پاسخ مرجع صحیح</span>
                       </div>
-                      <p className="mt-1.5 font-medium">
+                      <p dir="auto" className="mt-2 text-[15px] font-semibold text-foreground">
                         {formatAnswerContent(question.correct_answer)}
                       </p>
                     </div>
                   )}
                 </div>
 
-                <div className="rounded-lg border p-3">
-                  <p className="text-xs text-muted-foreground">توضیح و دلیل نمره‌دهی</p>
-                  <p className="mt-1 leading-relaxed">{result.reasoning}</p>
+                <div className="rounded-lg border border-border/80 border-s-2 border-s-primary/60 bg-secondary/40 p-3.5">
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    توضیح و دلیل نمره‌دهی
+                  </p>
+                  <p dir="auto" className="mt-1.5 leading-relaxed text-foreground/90">
+                    {result.reasoning}
+                  </p>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>اطمینان سیستم در تصحیح: {formatFaNumber(result.confidence.final_score)}٪</span>
+                <div className="flex items-center justify-between gap-3 pt-1 text-xs text-muted-foreground">
+                  <span className="shrink-0">
+                    اطمینان سیستم در تصحیح:{" "}
+                    <strong className="text-foreground">{formatFaNumber(conf)}٪</strong>
+                  </span>
+                  <div className="h-1.5 w-32 overflow-hidden rounded-full bg-secondary">
+                    <div
+                      className={`h-full rounded-full ${
+                        conf >= 80 ? "bg-emerald-500" : conf >= 60 ? "bg-amber-400" : "bg-rose-500"
+                      }`}
+                      style={{ width: `${conf}%` }}
+                    />
+                  </div>
                 </div>
               </CardContent>
             </Card>

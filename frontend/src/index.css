@@ -52,22 +52,22 @@
     --background: 240 10% 4%;        /* #09090B */
     --foreground: 240 5% 96%;        /* #F4F4F5 */
 
-    --card: 240 7% 7.5%;             /* #121215 */
+    --card: 240 6% 8.5%;             /* کمی روشن‌تر از پس‌زمینه برای تفکیک واضح کادرها */
     --card-foreground: 240 5% 96%;   /* #F4F4F5 */
 
-    --popover: 240 7% 7.5%;          /* #121215 */
+    --popover: 240 6% 9%;
     --popover-foreground: 240 5% 96%;
 
     --primary: 160 84% 39%;          /* #10B981 */
     --primary-foreground: 160 100% 6%;
 
-    --secondary: 240 6% 10%;         /* #18181B */
+    --secondary: 240 6% 12%;         /* سطح دوم واضح‌تر */
     --secondary-foreground: 240 5% 96%;
 
-    --muted: 240 6% 10%;             /* #18181B */
-    --muted-foreground: 240 5% 65%;  /* #A1A1AA */
+    --muted: 240 5% 13%;
+    --muted-foreground: 240 5% 68%;
 
-    --accent: 240 6% 12%;            /* #1E1E22 */
+    --accent: 240 6% 15%;
     --accent-foreground: 240 5% 96%;
 
     --destructive: 0 84% 60%;        /* #EF4444 */
@@ -79,8 +79,8 @@
     --warning: 38 92% 50%;           /* #F59E0B */
     --warning-foreground: 48 96% 10%;
 
-    --border: 240 4% 16%;            /* #27272A */
-    --input: 240 4% 16%;             /* #27272A */
+    --border: 240 5% 20%;            /* حاشیه واضح‌تر برای کاهش یکنواختی */
+    --input: 240 5% 20%;
     --ring: 160 84% 39%;             /* #10B981 */
   }
 
