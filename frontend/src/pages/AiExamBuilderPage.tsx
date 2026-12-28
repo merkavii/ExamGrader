@@ -19,6 +19,7 @@ import { ApiError } from "@/api/client";
 import type { AIDifficulty, AIExamDraft, AIQuestionDraft } from "@/api/aiAssistant";
 import { examsApi } from "@/api/exams";
 import { PageHeader } from "@/components/common/PageHeader";
+import { FillInBlankDisplay } from "@/components/common/FillInBlankText";
 import { questionTypeLabel } from "@/components/common/StatusBadges";
 import { Badge } from "@/components/ui/badge";
 import { AiGeneratingLoader } from "@/components/ui/ai-generating-loader";
@@ -549,6 +550,24 @@ export function AiExamBuilderPage() {
                   <p className="text-xs text-muted-foreground">
                     گزینه‌ها: {q.options.join(" | ")}
                   </p>
+                )}
+                {q.question_type === "fill_in_blank" && (
+                  <div className="rounded-md border border-dashed border-primary/40 bg-primary/5 px-3 py-2 text-xs">
+                    <span className="mb-1 block font-medium text-muted-foreground">
+                      پیش‌نمایش جای خالی:
+                    </span>
+                    <FillInBlankDisplay text={q.question_text} />
+                  </div>
+                )}
+                {q.question_type === "matching" && q.correct_answer.matching_pairs && (
+                  <div className="space-y-1 rounded-md border bg-muted/20 p-2.5 text-xs">
+                    <p className="font-medium text-muted-foreground">جفت‌های وصل‌کردنی:</p>
+                    {Object.entries(q.correct_answer.matching_pairs).map(([k, v]) => (
+                      <p key={k}>
+                        <span className="font-medium">{k}</span> ← {v}
+                      </p>
+                    ))}
+                  </div>
                 )}
                 <div className="rounded-md bg-emerald-500/10 px-3 py-2 text-xs">
                   <span className="font-semibold text-emerald-700 dark:text-emerald-300">

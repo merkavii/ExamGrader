@@ -33,7 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useExam } from "@/hooks/useExams";
-import { useExamResults, useStudentResults } from "@/hooks/useGrading";
+import { useExamResults, useGradeSingleSheet, useStudentResults } from "@/hooks/useGrading";
 import { useOverrideGradeResult } from "@/hooks/useReview";
 import { useStudentAnswers } from "@/hooks/useSheets";
 import { useStudent } from "@/hooks/useStudents";
@@ -48,11 +48,83 @@ export function GradeResultPage() {
   const { data: student } = useStudent(studentId);
   const { data: answers } = useStudentAnswers(examId, studentId);
   const { data: examResults } = useExamResults(examId);
+  const gradeSheet = useGradeSingleSheet(examId ?? "", studentId ?? "");
 
   if (isLoading) return <LoadingState />;
   if (isError) return <ErrorState error={error} />;
 
+  const answerByQuestion = new Map(answers?.map((a) => [a.question_id, a]));
+  const questionById = new Map(exam?.questions.map((q) => [q.id, q]));
+  const isOnlineSubmission = Boolean(answers?.some((a) => a.source === "api"));
+
   if (!results || results.length === 0) {
+    if (exam && answers && answers.length > 0) {
+      return (
+        <div className="mx-auto max-w-4xl space-y-6">
+          <PageHeader
+            title={`پاسخ‌های ثبت‌شده ${student?.full_name ?? ""}`}
+            description={`${exam.title} · این برگه هنوز تصحیح نشده است`}
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={gradeSheet.isPending}
+                  onClick={() =>
+                    gradeSheet.mutate(undefined, {
+                      onSuccess: () => toast.success("تصحیح برگه با موفقیت انجام شد"),
+                      onError: (err) =>
+                        toast.error(err instanceof ApiError ? err.detail : "خطا در تصحیح برگه"),
+                    })
+                  }
+                >
+                  {gradeSheet.isPending ? "در حال تصحیح..." : "تصحیح این برگه"}
+                </Button>
+                {examId && (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to={`/exams/${examId}`}>
+                      <ArrowRight className="h-4 w-4" />
+                      بازگشت به آزمون
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            }
+          />
+          <div className="space-y-3">
+            {exam.questions.map((q, idx) => {
+              const ans = answerByQuestion.get(q.id);
+              return (
+                <Card key={q.id}>
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold">
+                          سؤال {formatFaNumber(idx + 1)}
+                        </span>
+                        <Badge variant="outline">{questionTypeLabel(q.question_type)}</Badge>
+                      </div>
+                      <Badge variant="secondary">تصحیح‌نشده</Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-2 text-sm">
+                    <QuestionContentWithImage questionText={q.question_text} image={q.image} />
+                    <div className="rounded-md border bg-muted/30 p-3">
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">
+                        پاسخ دانش‌آموز:
+                      </p>
+                      <p dir="auto">
+                        {ans ? formatAnswerContent(ans.answer_content) : "پاسخی ثبت نشده"}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <EmptyState
         title="هنوز نتیجه‌ای برای این دانش‌آموز ثبت نشده"
@@ -69,9 +141,6 @@ export function GradeResultPage() {
   }
 
   const summary = examResults?.find((s) => s.student_id === studentId);
-  const answerByQuestion = new Map(answers?.map((a) => [a.question_id, a]));
-  const questionById = new Map(exam?.questions.map((q) => [q.id, q]));
-  const isOnlineSubmission = Boolean(answers?.some((a) => a.source === "api"));
   const pct = summary?.percentage ?? 0;
   const barColor =
     pct >= 70 ? "bg-emerald-500" : pct >= 50 ? "bg-sky-500" : "bg-amber-500";

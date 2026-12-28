@@ -284,6 +284,9 @@ class ExamSheetRenderer:
                 return base + 1.8
             case QuestionType.SHORT_ANSWER | QuestionType.FILL_IN_BLANK:
                 return base + 2.6
+            case QuestionType.MATCHING:
+                pairs_cnt = len(question.correct_answer.matching_pairs or {})
+                return base + max(2, pairs_cnt) * 1.3 + 1.5
             case QuestionType.ESSAY:
                 return base + 6.0
             case _:
@@ -440,6 +443,9 @@ class ExamSheetRenderer:
             h += int(52 * scale) if opts.include_answer_boxes else int(24 * scale)
         elif question.question_type in (QuestionType.SHORT_ANSWER, QuestionType.FILL_IN_BLANK):
             h += int(72 * scale) if opts.include_answer_boxes else int(28 * scale)
+        elif question.question_type == QuestionType.MATCHING:
+            pair_count = max(2, len(question.correct_answer.matching_pairs or {}))
+            h += pair_count * int(38 * scale) + int(38 * scale)
         elif question.question_type == QuestionType.ESSAY:
             h += int(175 * scale) if opts.include_answer_boxes else int(40 * scale)
         else:
@@ -663,7 +669,16 @@ class ExamSheetRenderer:
         y = top_y
         line_h = int(30 * scale)
         gap = int(14 * scale)
-        header_text = f"{_to_persian_num(q_number)}. {question.question_text}"
+        import re as _re
+
+        rendered_q_text = question.question_text
+        if question.question_type == QuestionType.FILL_IN_BLANK:
+            rendered_q_text = _re.sub(
+                r"(?:_{2,}|\[_{2,}\]|\[جای\s*خالی\]|\.{3,}|…)",
+                " ................ ",
+                rendered_q_text,
+            )
+        header_text = f"{_to_persian_num(q_number)}. {rendered_q_text}"
 
         if placement == "above" and q_img is not None:
             img_x = int(right_x - pad - q_img.width)
@@ -757,7 +772,27 @@ class ExamSheetRenderer:
             else:
                 y += int(18 * scale)
 
-        elif question.question_type in (QuestionType.SHORT_ANSWER, QuestionType.FILL_IN_BLANK):
+        elif question.question_type == QuestionType.FILL_IN_BLANK:
+            if opts.include_answer_boxes:
+                box_h = int(48 * scale)
+                draw.rounded_rectangle(
+                    [left_x + pad, y, right_x - pad, y + box_h],
+                    radius=int(6 * scale),
+                    outline=(175, 184, 198),
+                    width=max(1, int(scale)),
+                )
+                self._draw_rtl_text(
+                    draw,
+                    (right_x - pad - int(10 * scale), y + int(12 * scale)),
+                    "پاسخ جاخالی:  ................................................",
+                    font_meta,
+                    fill=(120, 128, 142),
+                )
+                y += box_h + int(8 * scale)
+            else:
+                y += int(20 * scale)
+
+        elif question.question_type == QuestionType.SHORT_ANSWER:
             if opts.include_answer_boxes:
                 box_h = int(58 * scale)
                 draw.rounded_rectangle(
@@ -767,6 +802,51 @@ class ExamSheetRenderer:
                     width=max(1, int(scale)),
                 )
                 y += box_h + int(8 * scale)
+            else:
+                y += int(20 * scale)
+
+        elif question.question_type == QuestionType.MATCHING:
+            pairs = list((question.correct_answer.matching_pairs or {}).items())
+            if pairs:
+                import random as _rnd
+
+                left_items = [k for k, _ in pairs]
+                right_items = [v for _, v in pairs]
+                _rnd.Random(question.id).shuffle(right_items)
+
+                col_w = (content_w - 2 * pad) // 2
+                col_a_x = right_x - pad
+                col_b_x = right_x - pad - col_w - int(12 * scale)
+                row_h = int(36 * scale)
+
+                self._draw_rtl_text(
+                    draw, (col_a_x - int(6 * scale), y), "ستون الف", font_meta, fill=(55, 65, 81)
+                )
+                self._draw_rtl_text(
+                    draw, (col_b_x - int(6 * scale), y), "ستون ب", font_meta, fill=(55, 65, 81)
+                )
+                y += int(26 * scale)
+                for idx in range(len(pairs)):
+                    num_fa = _to_persian_num(idx + 1)
+                    opt_letter = _OPTION_LETTERS[idx] if idx < len(_OPTION_LETTERS) else num_fa
+                    left_lbl = f"{num_fa}) {left_items[idx]}   ( .... )"
+                    right_lbl = f"{opt_letter}) {right_items[idx]}"
+                    self._draw_rtl_text(
+                        draw,
+                        (col_a_x - int(6 * scale), y + int(4 * scale)),
+                        left_lbl,
+                        font_opt,
+                        fill=(35, 42, 56),
+                    )
+                    self._draw_rtl_text(
+                        draw,
+                        (col_b_x - int(6 * scale), y + int(4 * scale)),
+                        right_lbl,
+                        font_opt,
+                        fill=(35, 42, 56),
+                    )
+                    y += row_h
+                y += int(8 * scale)
             else:
                 y += int(20 * scale)
 

@@ -192,18 +192,21 @@ def add_question(
         raise HTTPException(status_code=404, detail="Exam not found")
     _ensure_exam_access(exam, current_teacher)
 
-    question = build_question_from_manual_input(
-        exam_id=exam_id,
-        question_text=request.question_text,
-        question_type=request.question_type,
-        correct_answer=request.correct_answer,
-        max_score=request.max_score,
-        numeric_tolerance=request.numeric_tolerance,
-        rubric=request.rubric,
-        options=request.options,
-        image=request.image,
-        topic=request.topic,
-    )
+    try:
+        question = build_question_from_manual_input(
+            exam_id=exam_id,
+            question_text=request.question_text,
+            question_type=request.question_type,
+            correct_answer=request.correct_answer,
+            max_score=request.max_score,
+            numeric_tolerance=request.numeric_tolerance,
+            rubric=request.rubric,
+            options=request.options,
+            image=request.image,
+            topic=request.topic,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
     exam_repository.add_question(question)
     return question
 

@@ -8,6 +8,7 @@ import { AlertTriangle, Camera, CheckCircle2, Clock, Loader2, Lock, Send } from 
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { PageHeader } from "@/components/common/PageHeader";
+import { FillInBlankInputs } from "@/components/common/FillInBlankText";
 import { QuestionContentWithImage } from "@/components/common/QuestionImageBlock";
 import { LoadingState } from "@/components/common/StateViews";
 import { questionTypeLabel } from "@/components/common/StatusBadges";
@@ -397,7 +398,21 @@ export function StudentTakeExamPage() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                <QuestionContentWithImage questionText={q.question_text} image={q.image} />
+                {q.question_type !== "fill_in_blank" ? (
+                  <QuestionContentWithImage questionText={q.question_text} image={q.image} />
+                ) : (
+                  <>
+                    {q.image && (
+                      <QuestionContentWithImage questionText="" image={q.image} />
+                    )}
+                    <FillInBlankInputs
+                      text={q.question_text}
+                      value={current.text ?? ""}
+                      disabled={disabled}
+                      onChange={(joined) => updateAnswer(q.id, { text: joined })}
+                    />
+                  </>
+                )}
 
                 {q.question_type === "multiple_choice" && q.options && (
                   <div className="space-y-2">
@@ -489,17 +504,6 @@ export function StudentTakeExamPage() {
                     value={current.text ?? ""}
                     onChange={(e) => updateAnswer(q.id, { text: e.target.value })}
                   />
-                )}
-
-                {q.question_type === "fill_in_blank" && (
-                  <div className="space-y-1.5">
-                    <Input
-                      disabled={disabled}
-                      placeholder="پاسخ جای خالی (اگر چند جا خالی است با | جدا کنید)..."
-                      value={current.text ?? ""}
-                      onChange={(e) => updateAnswer(q.id, { text: e.target.value })}
-                    />
-                  </div>
                 )}
 
                 {q.question_type === "matching" && q.matching_left_items && q.matching_right_items && (

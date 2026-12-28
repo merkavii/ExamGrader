@@ -51,6 +51,7 @@ class SqlGradeResultRepository:
             result_id = existing.id
         else:
             self._session.add(grade_result_to_orm(grade_result))
+            self._session.flush()
             result_id = grade_result.id
 
         history_entry = GradeHistoryEntry(

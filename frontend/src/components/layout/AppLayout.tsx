@@ -37,7 +37,7 @@ export function AppLayout() {
   const { user } = useAuth();
   const isTeacher = user?.role !== "student";
   const incomingCount = useIncomingConnectionCount(user?.id);
-  const { data: summary } = useDashboardStats();
+  const { data: summary } = useDashboardStats(isTeacher);
   const reviewCount = isTeacher ? summary?.needs_review_count ?? 0 : 0;
   const mobileLinks = user?.role === "student" ? STUDENT_MOBILE_LINKS : TEACHER_MOBILE_LINKS;
 

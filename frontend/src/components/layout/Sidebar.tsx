@@ -49,7 +49,7 @@ export function Sidebar() {
   const { user } = useAuth();
   const isTeacher = user?.role !== "student";
   const { data: health } = useServicesHealth();
-  const { data: summary } = useDashboardStats();
+  const { data: summary } = useDashboardStats(isTeacher);
   const reviewCount = isTeacher ? summary?.needs_review_count ?? 0 : 0;
   const incomingCount = useIncomingConnectionCount(user?.id);
   const navItems = isTeacher ? TEACHER_NAV_ITEMS : STUDENT_NAV_ITEMS;

@@ -14,6 +14,7 @@ import type {
 } from "@/api/aiAssistant";
 import { questionTypeLabel } from "@/components/common/StatusBadges";
 import { QuestionImageEditor } from "@/components/common/QuestionImageBlock";
+import { FillInBlankDisplay } from "@/components/common/FillInBlankText";
 import { AiGeneratingLoader } from "@/components/ui/ai-generating-loader";
 import { Button } from "@/components/ui/button";
 import {
@@ -710,6 +711,34 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
 
           {(questionType === "short_answer" || questionType === "fill_in_blank") && (
             <div className="space-y-3 rounded-md border p-3">
+              {questionType === "fill_in_blank" && (
+                <div className="space-y-2 rounded-md border border-dashed border-primary/40 bg-primary/5 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      محل جای خالی را در متن سؤال با <code className="rounded bg-background px-1">____</code> مشخص کنید:
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 gap-1 text-xs"
+                      onClick={() =>
+                        setQuestionText((prev) =>
+                          prev.trim() ? `${prev.trimEnd()} ____ ` : "متن جمله ____ ادامه جمله"
+                        )
+                      }
+                    >
+                      <Plus className="h-3 w-3" />
+                      درج جای خالی (____)
+                    </Button>
+                  </div>
+                  {questionText.trim() && (
+                    <div className="rounded bg-background/70 px-3 py-2 text-sm leading-8">
+                      <FillInBlankDisplay text={questionText} />
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label>

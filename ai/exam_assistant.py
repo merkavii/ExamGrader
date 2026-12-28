@@ -29,6 +29,8 @@ _TYPE_FA: dict[QuestionType, str] = {
     QuestionType.TRUE_FALSE: "صحیح / غلط",
     QuestionType.NUMERIC: "عددی",
     QuestionType.SHORT_ANSWER: "پاسخ کوتاه",
+    QuestionType.FILL_IN_BLANK: "جای خالی",
+    QuestionType.MATCHING: "وصل‌کردنی",
     QuestionType.ESSAY: "تشریحی",
 }
 
@@ -37,6 +39,8 @@ _DEFAULT_SCORE_BY_TYPE: dict[QuestionType, float] = {
     QuestionType.TRUE_FALSE: 1.0,
     QuestionType.NUMERIC: 2.0,
     QuestionType.SHORT_ANSWER: 2.5,
+    QuestionType.FILL_IN_BLANK: 2.0,
+    QuestionType.MATCHING: 3.0,
     QuestionType.ESSAY: 4.0,
 }
 
@@ -60,6 +64,10 @@ def _check_draft_stray_scripts(draft: "AIQuestionDraft") -> None:
         chunks.append(draft.correct_answer.essay_reference)
     if draft.correct_answer.selected_option:
         chunks.append(draft.correct_answer.selected_option)
+    if draft.correct_answer.matching_pairs:
+        for k, v in draft.correct_answer.matching_pairs.items():
+            chunks.append(k)
+            chunks.append(v)
     if draft.rubric:
         chunks.extend(c.description for c in draft.rubric.criteria)
     if any(_has_stray_script(chunk) for chunk in chunks):
@@ -72,8 +80,12 @@ _SUPPORTED_TYPES = {
     QuestionType.TRUE_FALSE,
     QuestionType.NUMERIC,
     QuestionType.SHORT_ANSWER,
+    QuestionType.FILL_IN_BLANK,
+    QuestionType.MATCHING,
     QuestionType.ESSAY,
 }
+
+_BLANK_MARKER_RE = re.compile(r"(?:_{2,}|\[_{2,}\]|\[جای\s*خالی\]|\.{3,}|…)")
 
 
 class AIAssistantError(Exception):
@@ -223,11 +235,51 @@ def _normalize_question_draft(
             warnings.append("پاسخ مرجع کوتاه تولید نشد؛ لطفاً دستی وارد کنید.")
         correct_answer = CorrectAnswer(text=ans_text)
 
+    elif q_type == QuestionType.FILL_IN_BLANK:
+        raw_txt = ca_dict.get("text")
+        if raw_txt is None and isinstance(raw_ca, str):
+            raw_txt = raw_ca
+        ans_text = str(raw_txt or "").strip()
+        if not ans_text:
+            ans_text = "پاسخ جای خالی"
+            warnings.append("پاسخ صحیح جای خالی تولید نشد؛ لطفاً دستی وارد کنید.")
+        if not _BLANK_MARKER_RE.search(question_text):
+            question_text = f"{question_text.rstrip(' .؟?')} ____"
+            warnings.append("نشانگر جای خالی (____) در متن نبود و به انتهای سؤال اضافه شد.")
+        correct_answer = CorrectAnswer(text=ans_text)
+
+    elif q_type == QuestionType.MATCHING:
+        raw_pairs = ca_dict.get("matching_pairs")
+        if raw_pairs is None and isinstance(raw.get("matching_pairs"), dict):
+            raw_pairs = raw.get("matching_pairs")
+        clean_pairs: dict[str, str] = {}
+        if isinstance(raw_pairs, dict):
+            for k, v in raw_pairs.items():
+                ks = str(k).strip()
+                vs = str(v).strip()
+                if ks and vs:
+                    clean_pairs[ks] = vs
+        elif isinstance(raw_pairs, list):
+            for item in raw_pairs:
+                if isinstance(item, dict):
+                    ks = str(item.get("left") or item.get("key") or "").strip()
+                    vs = str(item.get("right") or item.get("value") or "").strip()
+                    if ks and vs:
+                        clean_pairs[ks] = vs
+        if len(clean_pairs) < 2:
+            raise AIAssistantError("سؤال وصل‌کردنی تولیدشده کمتر از ۲ جفت معتبر داشت.")
+        correct_answer = CorrectAnswer(matching_pairs=clean_pairs)
+
     elif q_type == QuestionType.ESSAY:
         raw_ref = ca_dict.get("essay_reference") or ca_dict.get("text")
         if raw_ref is None and isinstance(raw_ca, str):
             raw_ref = raw_ca
-        essay_ref = str(raw_ref or "").strip() or None
+        essay_ref = (
+            str(raw_ref or "").strip()
+            or "پاسخ نمونه بر اساس معیارهای Rubric و نکات کلیدی سؤال ارزیابی شود."
+        )
+        if not raw_ref or not str(raw_ref).strip():
+            warnings.append("پاسخ نمونه تشریحی توسط مدل خالی بود؛ متن پیش‌فرض قرار داده شد.")
 
         criteria: list[RubricCriterion] = []
         raw_rubric = raw.get("rubric")
@@ -325,6 +377,34 @@ def _format_schema_example(question_type: QuestionType, max_score: float) -> str
                 "max_score": max_score,
                 "topic": "نام مبحث",
                 "correct_answer": {"text": "پاسخ کوتاه و دقیق"},
+            },
+            ensure_ascii=False,
+        )
+    if question_type == QuestionType.FILL_IN_BLANK:
+        return json.dumps(
+            {
+                "question_text": "پایتخت کشور ایران شهر ____ است و واحد پول آن ____ می‌باشد.",
+                "question_type": "fill_in_blank",
+                "max_score": max_score,
+                "topic": "نام مبحث",
+                "correct_answer": {"text": "تهران | ریال"},
+            },
+            ensure_ascii=False,
+        )
+    if question_type == QuestionType.MATCHING:
+        return json.dumps(
+            {
+                "question_text": "موارد ستون الف را به گزینه‌های مناسب در ستون ب وصل کنید:",
+                "question_type": "matching",
+                "max_score": max_score,
+                "topic": "نام مبحث",
+                "correct_answer": {
+                    "matching_pairs": {
+                        "مورد اول": "پاسخ اول",
+                        "مورد دوم": "پاسخ دوم",
+                        "مورد سوم": "پاسخ سوم",
+                    }
+                },
             },
             ensure_ascii=False,
         )
@@ -539,7 +619,9 @@ class AIExamAssistant:
             '- برای `true_false` مقدار `correct_answer.selected_option` فقط `"true"` یا `"false"` باشد.\n'
             "- برای `numeric` حتماً `numeric_tolerance` و `correct_answer.numeric_value` بده.\n"
             "- برای `short_answer` حتماً `correct_answer.text` بده.\n"
-            "- برای `essay` حتماً `rubric.criteria` بده طوری که جمع points برابر `max_score` باشد.\n"
+            "- برای `fill_in_blank` در متن سؤال دقیقاً جای خالی‌ها را با `____` مشخص کن و پاسخ‌ها را در `correct_answer.text` قرار بده (اگر چند جا خالی است با `|` جدا کن، مثل `\"تهران | ریال\"`).\n"
+            "- برای `matching` حداقل ۳ جفت در `correct_answer.matching_pairs` به‌شکل شیء JSON مثل `{\"مورد ۱\": \"پاسخ ۱\", \"مورد ۲\": \"پاسخ ۲\"}` بده.\n"
+            "- برای `essay` حتماً هم `correct_answer.essay_reference` غیرخالی و هم `rubric.criteria` بده طوری که جمع points برابر `max_score` باشد.\n"
             'قالب خروجی: {"title": "عنوان پیشنهادی آزمون", "questions": [ ... ]}\n'
         )
 
