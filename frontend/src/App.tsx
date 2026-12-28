@@ -58,6 +58,9 @@ const QuestionBankPage = lazy(() =>
 const ReviewQueuePage = lazy(() =>
   import("@/pages/ReviewQueuePage").then((m) => ({ default: m.ReviewQueuePage }))
 );
+const SettingsPage = lazy(() =>
+  import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage }))
+);
 const StudentDashboardPage = lazy(() =>
   import("@/pages/StudentDashboardPage").then((m) => ({ default: m.StudentDashboardPage }))
 );
@@ -141,6 +144,7 @@ export function App() {
           >
             {/* مسیرهای مشترک معلم و دانش‌آموز */}
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/settings" element={<SettingsPage />} />
             <Route path="/connections" element={<ConnectionsPage />} />
 
             {/* مسیرهای مخصوص معلم */}

@@ -23,6 +23,7 @@ const TEACHER_MOBILE_LINKS = [
   { to: "/connections", label: "ارتباطات" },
   { to: "/subscription", label: "اشتراک" },
   { to: "/profile", label: "پروفایل" },
+  { to: "/settings", label: "تنظیمات" },
 ];
 
 const STUDENT_MOBILE_LINKS = [
@@ -31,6 +32,7 @@ const STUDENT_MOBILE_LINKS = [
   { to: "/student/history", label: "تاریخچه" },
   { to: "/connections", label: "معلمان" },
   { to: "/profile", label: "پروفایل" },
+  { to: "/settings", label: "تنظیمات" },
 ];
 
 export function AppLayout() {

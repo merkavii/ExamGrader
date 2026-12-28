@@ -15,6 +15,12 @@ export const authApi = {
 
   logout: () => apiRequest<void>("/auth/logout", { method: "POST" }),
 
+  changePassword: (payload: { current_password: string; new_password: string }) =>
+    apiRequest<AuthTokenResponse>("/auth/change-password", {
+      method: "POST",
+      body: payload,
+    }),
+
   me: () => apiRequest<UserProfile>("/auth/me"),
 
   updateProfile: (payload: ProfileUpdateRequest) =>

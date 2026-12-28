@@ -11,6 +11,7 @@
 
 @layer base {
   :root {
+    --app-font-family: "Vazirmatn", system-ui, sans-serif;
     --background: 240 20% 98%;
     --foreground: 240 10% 6%;
 
@@ -90,7 +91,17 @@
 
   body {
     @apply bg-background text-foreground;
+    font-family: var(--app-font-family, "Vazirmatn", system-ui, sans-serif);
     font-feature-settings: "ss01", "cv01";
+  }
+
+  html[data-reduce-motion="true"] *,
+  html[data-reduce-motion="true"] *::before,
+  html[data-reduce-motion="true"] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

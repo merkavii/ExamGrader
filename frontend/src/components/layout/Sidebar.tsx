@@ -16,6 +16,7 @@ import {
   Link2,
   ListChecks,
   School,
+  Settings,
   UserCircle,
   Users,
 } from "lucide-react";
@@ -35,6 +36,7 @@ const TEACHER_NAV_ITEMS = [
   { to: "/connections", label: "ارتباط با دانش‌آموزان", icon: Link2 },
   { to: "/subscription", label: "اشتراک و ارتقا", icon: Crown },
   { to: "/profile", label: "پروفایل من", icon: UserCircle },
+  { to: "/settings", label: "تنظیمات", icon: Settings },
 ];
 
 const STUDENT_NAV_ITEMS = [
@@ -43,6 +45,7 @@ const STUDENT_NAV_ITEMS = [
   { to: "/student/history", label: "تاریخچه آزمون‌ها", icon: History },
   { to: "/connections", label: "معلمان و ارتباطات", icon: Link2 },
   { to: "/profile", label: "پروفایل من", icon: UserCircle },
+  { to: "/settings", label: "تنظیمات", icon: Settings },
 ];
 
 export function Sidebar() {

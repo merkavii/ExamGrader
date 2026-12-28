@@ -2,14 +2,14 @@
 // *                                Header
 // * ==============================================================================
 import { Link, useNavigate } from "react-router-dom";
-import { LogOut, Moon, Sun, UserCircle } from "lucide-react";
+import { LogOut, Moon, Settings, Sun, UserCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/hooks/useTheme";
+import { useUiSettings } from "@/contexts/UiSettingsContext";
 
 export function Header() {
-  const { theme, toggleTheme } = useTheme();
+  const { settings, toggleMode } = useUiSettings();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -38,7 +38,7 @@ export function Header() {
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         {user && (
           <Button
             variant="ghost"
@@ -50,8 +50,19 @@ export function Header() {
             <span className="hidden sm:inline">خروج</span>
           </Button>
         )}
-        <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="تغییر حالت روشن/تیره">
-          {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+        <Button variant="ghost" size="icon" asChild aria-label="تنظیمات سامانه" title="تنظیمات">
+          <Link to="/settings">
+            <Settings className="h-4 w-4" />
+          </Link>
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={toggleMode}
+          aria-label="تغییر حالت روشن/تیره"
+          title={settings.mode === "dark" ? "حالت روشن" : "حالت تیره"}
+        >
+          {settings.mode === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
         </Button>
       </div>
     </header>

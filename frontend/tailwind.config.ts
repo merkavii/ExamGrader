@@ -14,7 +14,7 @@ const config: Config = {
     },
     extend: {
       fontFamily: {
-        sans: ["Vazirmatn", "system-ui", "sans-serif"],
+        sans: ["var(--app-font-family)", "Vazirmatn", "system-ui", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",

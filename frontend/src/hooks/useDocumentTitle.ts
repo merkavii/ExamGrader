@@ -25,6 +25,7 @@ const ROUTE_TITLES: Array<{ pattern: string; title: string }> = [
   { pattern: "/subscription", title: "اشتراک و پلن‌ها" },
   { pattern: "/connections", title: "ارتباط معلم و دانش‌آموز" },
   { pattern: "/profile", title: "پروفایل کاربری" },
+  { pattern: "/settings", title: "تنظیمات سامانه" },
   { pattern: "/student", title: "داشبورد دانش‌آموز" },
   { pattern: "/student/exams", title: "آزمون‌های من" },
   { pattern: "/student/history", title: "تاریخچه آزمون‌ها" },
