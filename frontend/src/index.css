@@ -93,6 +93,34 @@
     @apply bg-background text-foreground;
     font-family: var(--app-font-family, "Vazirmatn", system-ui, sans-serif);
     font-feature-settings: "ss01", "cv01";
+    position: relative;
+    min-height: 100vh;
+  }
+
+  /* * تصویر پس‌زمینه پویا (فعال فقط وقتی کاربر در تنظیمات روشن کند) */
+  html[data-has-wallpaper="true"] body::before {
+    content: "";
+    position: fixed;
+    inset: -24px;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--app-wallpaper-url);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    opacity: var(--app-wallpaper-opacity, 0.28);
+    filter: blur(var(--app-wallpaper-blur, 8px));
+  }
+
+  html[data-has-wallpaper="true"] .bg-card {
+    background-color: hsl(var(--card) / 0.84) !important;
+    backdrop-filter: blur(14px);
+  }
+
+  /* دیالوگ‌ها همیشه خوانا و کاملاً مات بمانند */
+  html[data-has-wallpaper="true"] [role="dialog"] {
+    background-color: hsl(var(--card) / 0.96) !important;
+    backdrop-filter: blur(18px);
   }
 
   html[data-reduce-motion="true"] *,

@@ -36,7 +36,9 @@ import { useUiSettings } from "@/contexts/UiSettingsContext";
 import {
   extractPaletteFromImage,
   FONT_OPTIONS,
+  loadWallpaperDataUrl,
   PRESET_THEMES,
+  saveWallpaperDataUrl,
   type FontScaleId,
   type RadiusId,
 } from "@/lib/themeEngine";
@@ -47,6 +49,7 @@ export function SettingsPage() {
   const { user, setUserProfile } = useAuth();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [extracting, setExtracting] = useState(false);
+  const [hasWallpaper, setHasWallpaper] = useState<boolean>(() => Boolean(loadWallpaperDataUrl()));
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -61,13 +64,23 @@ export function SettingsPage() {
     setExtracting(true);
     try {
       const palette = await extractPaletteFromImage(file);
+      let wpSaved = false;
+      if (palette.wallpaperDataUrl) {
+        wpSaved = saveWallpaperDataUrl(palette.wallpaperDataUrl);
+        setHasWallpaper(wpSaved);
+      }
       updateSettings({
         preset: "custom",
         customSeedHex: palette.dominantHex,
         extractedSwatches: palette.swatches,
         extractedImageName: palette.imageName ?? file.name,
+        useWallpaper: wpSaved ? true : settings.useWallpaper,
       });
-      toast.success("پالت رنگی تصویر استخراج و روی کل سایت اعمال شد");
+      toast.success(
+        wpSaved
+          ? "پالت رنگی و تصویر پس‌زمینه روی کل سایت اعمال شدند"
+          : "پالت رنگی تصویر استخراج و روی کل سایت اعمال شد"
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "خطا در تشخیص رنگ تصویر");
     } finally {
@@ -140,8 +153,10 @@ export function SettingsPage() {
             size="sm"
             className="gap-1.5"
             onClick={() => {
+              saveWallpaperDataUrl(null);
+              setHasWallpaper(false);
               resetSettings();
-              toast.success("تمام تنظیمات ظاهری به حالت پیش‌فرض بازگشت");
+              toast.success("تمام تنظیمات ظاهری و پس‌زمینه به حالت پیش‌فرض بازگشت");
             }}
           >
             <RotateCcw className="h-4 w-4" />
@@ -227,6 +242,108 @@ export function SettingsPage() {
               {extracting ? "در حال تشخیص رنگ..." : "انتخاب عکس برای تم"}
             </Button>
           </div>
+
+          {/* کنترل‌های استفاده از همان تصویر به‌عنوان پس‌زمینه سایت */}
+          {hasWallpaper && (
+            <div className="space-y-4 rounded-xl border border-primary/30 bg-secondary/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    استفاده از همین تصویر به‌عنوان پس‌زمینه کل سایت
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    کارت‌ها به‌صورت شیشه‌ای نیمه‌شفاف رندر می‌شوند تا خوانایی متن کاملاً حفظ شود.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.useWallpaper}
+                    aria-label="فعال‌سازی تصویر پس‌زمینه"
+                    onClick={() => updateSettings({ useWallpaper: !settings.useWallpaper })}
+                    className={cn(
+                      "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors",
+                      settings.useWallpaper ? "bg-primary" : "bg-muted"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "pointer-events-none inline-block h-5 w-5 rounded-full bg-background shadow transition-transform",
+                        settings.useWallpaper ? "-translate-x-5" : "translate-x-0"
+                      )}
+                    />
+                  </button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                    title="حذف تصویر پس‌زمینه"
+                    aria-label="حذف تصویر پس‌زمینه"
+                    onClick={() => {
+                      saveWallpaperDataUrl(null);
+                      setHasWallpaper(false);
+                      updateSettings({ useWallpaper: false });
+                      toast.success("تصویر پس‌زمینه حذف شد");
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {settings.useWallpaper && (
+                <div className="grid grid-cols-1 gap-4 border-t border-border/70 pt-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <Label htmlFor="wp-opacity" className="text-muted-foreground">
+                        شفافیت و شدت تصویر
+                      </Label>
+                      <span className="font-semibold text-foreground">
+                        {settings.wallpaperOpacity}٪
+                      </span>
+                    </div>
+                    <input
+                      id="wp-opacity"
+                      type="range"
+                      min={10}
+                      max={65}
+                      step={1}
+                      value={settings.wallpaperOpacity}
+                      onChange={(e) =>
+                        updateSettings({ wallpaperOpacity: Number(e.target.value) })
+                      }
+                      className="h-2 w-full cursor-pointer accent-primary"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <Label htmlFor="wp-blur" className="text-muted-foreground">
+                        میزان تاری (Blur)
+                      </Label>
+                      <span className="font-semibold text-foreground">
+                        {settings.wallpaperBlur}px
+                      </span>
+                    </div>
+                    <input
+                      id="wp-blur"
+                      type="range"
+                      min={0}
+                      max={24}
+                      step={1}
+                      value={settings.wallpaperBlur}
+                      onChange={(e) =>
+                        updateSettings({ wallpaperBlur: Number(e.target.value) })
+                      }
+                      className="h-2 w-full cursor-pointer accent-primary"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* رنگ‌های استخراج‌شده از تصویر */}
           {settings.extractedSwatches.length > 0 && (

@@ -68,6 +68,7 @@ export interface ExtractedPalette {
   dominantHex: string;
   swatches: string[];
   imageName?: string;
+  wallpaperDataUrl?: string;
 }
 
 export interface UiSettings {
@@ -76,6 +77,9 @@ export interface UiSettings {
   customSeedHex: string | null;
   extractedSwatches: string[];
   extractedImageName: string | null;
+  useWallpaper: boolean;
+  wallpaperOpacity: number; // 10..65 (%)
+  wallpaperBlur: number; // 0..24 (px)
   font: FontOptionId;
   fontScale: FontScaleId;
   radius: RadiusId;
@@ -88,6 +92,9 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   customSeedHex: null,
   extractedSwatches: [],
   extractedImageName: null,
+  useWallpaper: false,
+  wallpaperOpacity: 28,
+  wallpaperBlur: 8,
   font: "vazirmatn",
   fontScale: "normal",
   radius: "default",
@@ -95,6 +102,28 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
 };
 
 export const UI_SETTINGS_STORAGE_KEY = "exam_grader_ui_settings_v1";
+export const WALLPAPER_STORAGE_KEY = "exam_grader_wallpaper_v1";
+
+export function loadWallpaperDataUrl(): string | null {
+  try {
+    return localStorage.getItem(WALLPAPER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveWallpaperDataUrl(dataUrl: string | null): boolean {
+  try {
+    if (!dataUrl) {
+      localStorage.removeItem(WALLPAPER_STORAGE_KEY);
+      return true;
+    }
+    localStorage.setItem(WALLPAPER_STORAGE_KEY, dataUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const FONT_SCALE_PX: Record<FontScaleId, string> = {
   compact: "14.5px",
@@ -372,10 +401,31 @@ export async function extractPaletteFromImage(file: File): Promise<ExtractedPale
     const swatches = distinct.map((b) =>
       rgbToHex(b.rSum / b.weight, b.gSum / b.weight, b.bSum / b.weight)
     );
+
+    // ساخت نسخه فشرده برای استفاده اختیاری به‌عنوان پس‌زمینه (زیر ~۲۰۰KB)
+    let wallpaperDataUrl: string | undefined;
+    try {
+      const maxDim = 1280;
+      const ratio = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round((img.naturalWidth || maxDim) * ratio));
+      const h = Math.max(1, Math.round((img.naturalHeight || maxDim) * ratio));
+      const wpCanvas = document.createElement("canvas");
+      wpCanvas.width = w;
+      wpCanvas.height = h;
+      const wpCtx = wpCanvas.getContext("2d");
+      if (wpCtx) {
+        wpCtx.drawImage(img, 0, 0, w, h);
+        wallpaperDataUrl = wpCanvas.toDataURL("image/jpeg", 0.78);
+      }
+    } catch {
+      wallpaperDataUrl = undefined;
+    }
+
     return {
       dominantHex: swatches[0] ?? "#10B981",
       swatches,
       imageName: file.name,
+      wallpaperDataUrl,
     };
   } finally {
     URL.revokeObjectURL(bitmapUrl);
@@ -400,6 +450,15 @@ export function loadUiSettings(): UiSettings {
         : [],
       extractedImageName:
         typeof parsed.extractedImageName === "string" ? parsed.extractedImageName : null,
+      useWallpaper: Boolean(parsed.useWallpaper),
+      wallpaperOpacity:
+        typeof parsed.wallpaperOpacity === "number" && Number.isFinite(parsed.wallpaperOpacity)
+          ? Math.max(10, Math.min(65, Math.round(parsed.wallpaperOpacity)))
+          : 28,
+      wallpaperBlur:
+        typeof parsed.wallpaperBlur === "number" && Number.isFinite(parsed.wallpaperBlur)
+          ? Math.max(0, Math.min(24, Math.round(parsed.wallpaperBlur)))
+          : 8,
       font:
         parsed.font && FONT_OPTIONS.some((f) => f.id === parsed.font)
           ? parsed.font
@@ -437,6 +496,22 @@ export function applyUiSettings(settings: UiSettings): void {
   root.style.fontSize = FONT_SCALE_PX[settings.fontScale];
   root.style.setProperty("--radius", RADIUS_VALUES[settings.radius]);
   root.dataset.reduceMotion = settings.reduceMotion ? "true" : "false";
+
+  // اعمال تصویر پس‌زمینه اختیاری با کنترل شفافیت و تاری (تنظیم‌کننده خوانایی خودکار)
+  const wallpaperUrl = settings.useWallpaper ? loadWallpaperDataUrl() : null;
+  if (wallpaperUrl) {
+    const safeOpacity = Math.max(0.1, Math.min(0.65, settings.wallpaperOpacity / 100));
+    const safeBlur = Math.max(0, Math.min(24, settings.wallpaperBlur));
+    root.dataset.hasWallpaper = "true";
+    root.style.setProperty("--app-wallpaper-url", `url("${wallpaperUrl}")`);
+    root.style.setProperty("--app-wallpaper-opacity", String(safeOpacity));
+    root.style.setProperty("--app-wallpaper-blur", `${safeBlur}px`);
+  } else {
+    root.dataset.hasWallpaper = "false";
+    root.style.removeProperty("--app-wallpaper-url");
+    root.style.removeProperty("--app-wallpaper-opacity");
+    root.style.removeProperty("--app-wallpaper-blur");
+  }
 
   // اعمال پالت رنگی: پیش‌فرض زمردی از index.css می‌آید، بقیه پویا تولید می‌شوند
   if (settings.preset === "emerald") {
