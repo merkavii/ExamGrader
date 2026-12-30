@@ -27,14 +27,15 @@ from ai.source_text_extractor import (
 )
 from app.dependencies import (
     AIExamAssistantDep,
+    DbSession,
     OCRClientDep,
     TeacherOrLegacyDep,
     UserRepositoryDep,
 )
 from app.routers.subscription import (
-    PLAN_LIMITS,
     current_usage_month,
     get_effective_plan_for_user,
+    get_plan_limits,
 )
 from app.schemas import (
     AIGenerateExamRequest,
@@ -85,13 +86,14 @@ def _resolve_plan_and_check_quota(
     user_repository: UserRepositoryDep,
     requested_plan: str | None,
     question_count: int = 1,
+    session=None,
 ) -> tuple[str, bool, str | None]:
     if current_teacher is None:
         return requested_plan or "free", False, None
     fresh = user_repository.get_by_id(current_teacher.id) or current_teacher
     plan, unrestricted = get_effective_plan_for_user(fresh)
     if not unrestricted:
-        limit = PLAN_LIMITS[plan].monthly_ai_questions
+        limit = get_plan_limits(plan, session).monthly_ai_questions
         if limit is not None:
             month_key = current_usage_month()
             used = user_repository.get_ai_usage_for_month(fresh.id, month_key)
@@ -159,13 +161,14 @@ async def extract_source_text(
 @router.post("/generate-question", response_model=AIQuestionDraft)
 def generate_question(
     request: AIGenerateQuestionRequest,
+    session: DbSession,
     assistant: AIExamAssistantDep,
     current_teacher: TeacherOrLegacyDep,
     user_repository: UserRepositoryDep,
 ) -> AIQuestionDraft:
     username = current_teacher.username if current_teacher is not None else None
     plan, _, user_id = _resolve_plan_and_check_quota(
-        current_teacher, user_repository, request.plan, question_count=1
+        current_teacher, user_repository, request.plan, question_count=1, session=session
     )
     selected = _select_assistant(assistant, request.model_id, plan, username)
     try:
@@ -187,13 +190,14 @@ def generate_question(
 @router.post("/improve-question", response_model=AIQuestionImprovement)
 def improve_question(
     request: AIImproveQuestionRequest,
+    session: DbSession,
     assistant: AIExamAssistantDep,
     current_teacher: TeacherOrLegacyDep,
     user_repository: UserRepositoryDep,
 ) -> AIQuestionImprovement:
     username = current_teacher.username if current_teacher is not None else None
     plan, _, user_id = _resolve_plan_and_check_quota(
-        current_teacher, user_repository, request.plan, question_count=1
+        current_teacher, user_repository, request.plan, question_count=1, session=session
     )
     selected = _select_assistant(assistant, request.model_id, plan, username)
     try:
@@ -218,6 +222,7 @@ def improve_question(
 @router.post("/generate-exam", response_model=AIExamDraft)
 def generate_exam(
     request: AIGenerateExamRequest,
+    session: DbSession,
     assistant: AIExamAssistantDep,
     current_teacher: TeacherOrLegacyDep,
     user_repository: UserRepositoryDep,
@@ -225,7 +230,11 @@ def generate_exam(
     username = current_teacher.username if current_teacher is not None else None
     requested_count = max(1, sum(max(0, c) for c in request.question_counts.values()))
     plan, _, user_id = _resolve_plan_and_check_quota(
-        current_teacher, user_repository, request.plan, question_count=requested_count
+        current_teacher,
+        user_repository,
+        request.plan,
+        question_count=requested_count,
+        session=session,
     )
     selected = _select_assistant(assistant, request.model_id, plan, username)
     try:

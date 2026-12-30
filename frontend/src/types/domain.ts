@@ -389,6 +389,9 @@ export interface UserProfile {
   plan_expires_at?: string | null;
   ai_usage_month?: string | null;
   ai_questions_used_this_month?: number;
+  admin_role?: "admin" | "super_admin" | null;
+  is_suspended?: boolean;
+  impersonated_by?: string | null;
   created_at: string;
 }
 

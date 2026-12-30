@@ -45,7 +45,7 @@ export function StudentHistoryPage() {
           <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="جست‌وجو بر اساس عنوان آزمون یا نام معلم..."
-            className="pr-9"
+            className="ps-9"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

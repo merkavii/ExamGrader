@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 Image.MAX_IMAGE_PIXELS = 25_000_000
 
 from app.dependencies import (
+    DbSession,
     ExamRepositoryDep,
     ExamSheetRendererDep,
     SchoolClassRepositoryDep,
@@ -63,6 +64,7 @@ def _ensure_class_ownership(school_class, current_teacher) -> None:
 @router.post("", response_model=Exam, status_code=201)
 def create_exam(
     request: ExamCreateRequest,
+    session: DbSession,
     exam_repository: ExamRepositoryDep,
     class_repository: SchoolClassRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
@@ -76,7 +78,7 @@ def create_exam(
         raise HTTPException(status_code=400, detail="تاریخ پایان آزمون باید بعد از تاریخ شروع باشد.")
     if current_teacher is not None:
         existing_exams = exam_repository.list_all(teacher_id=current_teacher.id)
-        ensure_active_exam_limit(current_teacher, len(existing_exams))
+        ensure_active_exam_limit(current_teacher, len(existing_exams), session=session)
 
     exam = Exam(
         title=request.title.strip(),

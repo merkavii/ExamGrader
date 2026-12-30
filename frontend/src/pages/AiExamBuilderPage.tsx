@@ -36,7 +36,8 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { useExtractAiSource, useGenerateAiExam, getSavedTeacherPlan } from "@/hooks/useAiAssistant";
+import { useExtractAiSource, useGenerateAiExam } from "@/hooks/useAiAssistant";
+import { useSubscription } from "@/hooks/useSubscription";
 import { AiModelSelector } from "@/components/exams/AiModelSelector";
 import { useAuth } from "@/contexts/AuthContext";
 import { useClasses } from "@/hooks/useClasses";
@@ -59,6 +60,7 @@ export function AiExamBuilderPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { user } = useAuth();
+  const { data: subStatus } = useSubscription(Boolean(user));
   const { data: classes } = useClasses();
   const extractSource = useExtractAiSource();
   const generateExam = useGenerateAiExam();
@@ -133,7 +135,7 @@ export function AiExamBuilderPage() {
         difficulty,
         question_counts: activeCounts,
         model_id: selectedModelId || null,
-        plan: getSavedTeacherPlan(user?.id),
+        plan: subStatus?.plan ?? "free",
       },
       {
         onSuccess: (res) => {
@@ -514,7 +516,7 @@ export function AiExamBuilderPage() {
                     <AlertTriangle className="h-3.5 w-3.5" />
                     یادداشت‌های هوش مصنوعی
                   </div>
-                  <ul className="list-disc space-y-0.5 pr-4">
+                  <ul className="list-disc space-y-0.5 ps-4">
                     {draft.warnings.map((w, i) => (
                       <li key={i}>{w}</li>
                     ))}
@@ -594,7 +596,7 @@ export function AiExamBuilderPage() {
                 {q.rubric && (
                   <div className="rounded-md border p-2.5 text-xs">
                     <p className="mb-1 font-semibold text-muted-foreground">معیارهای بارم‌بندی:</p>
-                    <ul className="list-disc space-y-0.5 pr-4">
+                    <ul className="list-disc space-y-0.5 ps-4">
                       {q.rubric.criteria.map((c, ci) => (
                         <li key={ci}>
                           {c.description} ({formatFaNumber(c.points)} نمره)

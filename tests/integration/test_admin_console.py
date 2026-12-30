@@ -375,3 +375,90 @@ def test_super_admin_pricing_settings_password_reset_and_audit_logs(env):
     assert secret_new_pw not in serialized
     assert sa_tok not in serialized
     assert old_tok not in serialized
+
+
+def test_live_plan_limits_and_platform_settings_enforcement(env):
+    client = env["client"]
+    super_u = env["register"]("sa_enforce", "سوپرادمین تست", "teacher")
+    teacher_u = env["register"]("t_limited", "معلم محدود", "teacher")
+    env["set_admin_role"](super_u["user"]["id"], "super_admin")
+
+    sa_tok = env["admin_login"]("sa_enforce").json()["access_token"]
+    t_tok = teacher_u["access_token"]
+
+    # Super admin lowers free plan max_classes to 1 → teacher can create 1 class, 2nd returns 403
+    assert (
+        client.patch(
+            "/admin/plans/free",
+            json={"max_classes": 1},
+            headers=_hdr(sa_tok),
+        ).status_code
+        == 200
+    )
+    me_sub = client.get("/subscription/me", headers=_hdr(t_tok))
+    assert me_sub.status_code == 200
+    assert me_sub.json()["limits"]["max_classes"] == 1
+
+    c1 = client.post("/classes", json={"name": "کلاس اول"}, headers=_hdr(t_tok))
+    assert c1.status_code == 201
+    c2 = client.post("/classes", json={"name": "کلاس دوم"}, headers=_hdr(t_tok))
+    assert c2.status_code == 403
+
+    # Disabling allow_demo_plan_switching in DB blocks teacher self-upgrade
+    assert (
+        client.patch(
+            "/admin/settings/allow_demo_plan_switching",
+            json={"value": {"enabled": False}},
+            headers=_hdr(sa_tok),
+        ).status_code
+        == 200
+    )
+    sel = client.post(
+        "/subscription/select-plan",
+        json={"plan": "pro", "billing_cycle": "monthly"},
+        headers=_hdr(t_tok),
+    )
+    assert sel.status_code == 403
+
+    # Announcement banner + maintenance_mode reflected on /platform/status and enforced with 503
+    assert (
+        client.patch(
+            "/admin/settings/announcement_banner",
+            json={"value": {"enabled": True, "text": "اطلاعیه تست سامانه"}},
+            headers=_hdr(sa_tok),
+        ).status_code
+        == 200
+    )
+    assert (
+        client.patch(
+            "/admin/settings/maintenance_mode",
+            json={"value": {"enabled": True}},
+            headers=_hdr(sa_tok),
+        ).status_code
+        == 200
+    )
+    status_res = client.get("/platform/status")
+    assert status_res.status_code == 200
+    assert status_res.json()["maintenance_mode"] is True
+    assert status_res.json()["allow_demo_plan_switching"] is False
+    assert status_res.json()["announcement_banner"] == {
+        "enabled": True,
+        "text": "اطلاعیه تست سامانه",
+    }
+
+    # Normal teacher blocked (503) while admin console & health stay accessible
+    assert client.get("/classes", headers=_hdr(t_tok)).status_code == 503
+    assert client.get("/health").status_code == 200
+    assert client.get("/admin/overview", headers=_hdr(sa_tok)).status_code == 200
+
+    # Turn off maintenance mode → teacher access resumes
+    assert (
+        client.patch(
+            "/admin/settings/maintenance_mode",
+            json={"value": {"enabled": False}},
+            headers=_hdr(sa_tok),
+        ).status_code
+        == 200
+    )
+    assert client.get("/classes", headers=_hdr(t_tok)).status_code == 200
+

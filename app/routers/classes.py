@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.dependencies import (
     ConnectionRepositoryDep,
+    DbSession,
     SchoolClassRepositoryDep,
     StudentRepositoryDep,
     TeacherOrLegacyDep,
@@ -34,12 +35,13 @@ def _ensure_class_access(school_class: SchoolClass, current_teacher) -> None:
 @router.post("", response_model=SchoolClass, status_code=201)
 def create_class(
     request: SchoolClassCreateRequest,
+    session: DbSession,
     class_repository: SchoolClassRepositoryDep,
     current_teacher: TeacherOrLegacyDep,
 ) -> SchoolClass:
     if current_teacher is not None:
         existing_classes = class_repository.list_all(teacher_id=current_teacher.id)
-        ensure_class_limit(current_teacher, len(existing_classes))
+        ensure_class_limit(current_teacher, len(existing_classes), session=session)
     school_class = SchoolClass(
         name=request.name,
         academic_year=request.academic_year,

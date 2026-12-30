@@ -109,16 +109,6 @@ const CONFETTI_PIECES = [
   { left: "92%", delay: "200ms", duration: "2400ms", color: "hsl(189 92% 58%)" },
 ];
 
-function loadSavedPlan(userId?: string): PlanId {
-  try {
-    const raw = localStorage.getItem(`exam_grader_teacher_plan_${userId ?? "default"}`);
-    if (raw === "free" || raw === "pro" || raw === "school") return raw;
-  } catch {
-    // ignore storage errors
-  }
-  return "free";
-}
-
 function formatPriceToman(amount: number): string {
   if (amount <= 0) return "رایگان";
   const withSeparators = amount.toLocaleString("en-US").replace(/,/g, "٬");
@@ -171,7 +161,7 @@ export function TeacherSubscriptionPage() {
     return PLANS.map((p) => mergeLivePlan(p, byId.get(p.id)));
   }, [livePlans]);
 
-  const activePlanId: PlanId = subStatus?.plan ?? loadSavedPlan(user?.id);
+  const activePlanId: PlanId = subStatus?.plan ?? "free";
   const activePlan = plans.find((p) => p.id === activePlanId) ?? plans[0];
 
   function handleSelectPlan(plan: SubscriptionPlan) {
@@ -179,11 +169,6 @@ export function TeacherSubscriptionPage() {
       { plan: plan.id, billingCycle: billing },
       {
         onSuccess: () => {
-          try {
-            localStorage.setItem(`exam_grader_teacher_plan_${user?.id ?? "default"}`, plan.id);
-          } catch {
-            // ignore storage errors
-          }
           setCelebratingPlan(plan);
         },
         onError: (err) =>
@@ -293,7 +278,7 @@ export function TeacherSubscriptionPage() {
                     </div>
                     {plan.badge && (
                       <Badge className="shrink-0 border-0 bg-cyan-400/20 text-cyan-300">
-                        <Sparkles className="ml-1 h-3 w-3" />
+                        <Sparkles className="me-1 h-3 w-3" />
                         {plan.badge}
                       </Badge>
                     )}

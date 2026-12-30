@@ -190,7 +190,7 @@ export function ExamDetailPage() {
                           setMenuOpen(false);
                           handleDeleteExam();
                         }}
-                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-start text-sm text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                       >
                         <Trash2 className="h-4 w-4" />
                         حذف آزمون
@@ -879,7 +879,7 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
                         setCsvMenuOpen(false);
                         csvInputRef.current?.click();
                       }}
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-foreground transition-colors hover:bg-accent"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-start text-sm text-foreground transition-colors hover:bg-accent"
                     >
                       <FileSpreadsheet className="h-4 w-4 text-primary" />
                       ایمپورت پاسخ‌ها (CSV)
@@ -896,7 +896,7 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
                             toast.error(err instanceof Error ? err.message : "خطا در دانلود گزارش")
                           );
                         }}
-                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-foreground transition-colors hover:bg-accent"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-start text-sm text-foreground transition-colors hover:bg-accent"
                       >
                         <Download className="h-4 w-4 text-primary" />
                         اکسپورت گزارش نمرات (CSV)
@@ -975,7 +975,7 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10 text-right">
+                <TableHead className="w-10 text-start">
                   <input
                     type="checkbox"
                     aria-label="انتخاب همه دانش‌آموزان پاسخ‌داده"
@@ -987,12 +987,12 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
                     className="h-4 w-4 rounded border-input"
                   />
                 </TableHead>
-                <TableHead className="text-right">دانش‌آموز</TableHead>
-                <TableHead className="text-right">تعداد پاسخ‌ها</TableHead>
-                <TableHead className="text-right">وضعیت پردازش / انتشار</TableHead>
-                <TableHead className="text-right">نمره</TableHead>
-                <TableHead className="text-right">درصد</TableHead>
-                <TableHead className="text-right">عملیات</TableHead>
+                <TableHead className="text-start">دانش‌آموز</TableHead>
+                <TableHead className="text-start">تعداد پاسخ‌ها</TableHead>
+                <TableHead className="text-start">وضعیت پردازش / انتشار</TableHead>
+                <TableHead className="text-start">نمره</TableHead>
+                <TableHead className="text-start">درصد</TableHead>
+                <TableHead className="text-start">عملیات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1059,7 +1059,7 @@ function SheetResultRow({
 
   return (
     <TableRow className={!hasParticipated ? "opacity-50" : selected ? "bg-primary/5" : undefined}>
-      <TableCell className="text-right">
+      <TableCell className="text-start">
         <input
           type="checkbox"
           disabled={!hasParticipated}
@@ -1069,7 +1069,7 @@ function SheetResultRow({
           aria-label={`انتخاب ${sheet.student_full_name}`}
         />
       </TableCell>
-      <TableCell className="text-right font-medium">
+      <TableCell className="text-start font-medium">
         <Link
           to={
             hasParticipated
@@ -1094,7 +1094,7 @@ function SheetResultRow({
           </div>
         </Link>
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="text-start">
         {hasParticipated ? (
           <Badge variant={isComplete ? "success" : "warning"}>
             {formatFaNumber(sheet.answered_questions)} از {formatFaNumber(sheet.total_questions)}
@@ -1103,7 +1103,7 @@ function SheetResultRow({
           <span className="text-xs text-muted-foreground">بدون پاسخ</span>
         )}
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="text-start">
         {hasParticipated ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="outline" className="gap-1 text-xs">
@@ -1131,7 +1131,7 @@ function SheetResultRow({
           <span className="text-xs text-muted-foreground">شرکت نکرده</span>
         )}
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="text-start">
         {hasScore ? (
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 font-semibold">
@@ -1148,7 +1148,7 @@ function SheetResultRow({
           <span className="text-muted-foreground">—</span>
         )}
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="text-start">
         {hasScore ? (
           <Badge variant={pct >= 70 ? "success" : pct >= 50 ? "warning" : "destructive"}>
             {formatFaNumber(sheet.percentage)}٪
@@ -1157,7 +1157,7 @@ function SheetResultRow({
           <span className="text-muted-foreground">—</span>
         )}
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="text-start">
         <div className="flex flex-wrap items-center gap-1.5">
           {hasParticipated ? (
             <>
@@ -1298,37 +1298,37 @@ function HistoryTab({ examId, questions }: { examId: string; questions: Question
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="text-right">دانش‌آموز</TableHead>
-            <TableHead className="text-right">سؤال</TableHead>
-            <TableHead className="text-right">تغییر نمره</TableHead>
-            <TableHead className="text-right">منبع</TableHead>
-            <TableHead className="text-right">دلیل</TableHead>
+            <TableHead className="text-start">دانش‌آموز</TableHead>
+            <TableHead className="text-start">سؤال</TableHead>
+            <TableHead className="text-start">تغییر نمره</TableHead>
+            <TableHead className="text-start">منبع</TableHead>
+            <TableHead className="text-start">دلیل</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {history.map((entry) => (
             <TableRow key={entry.id}>
-              <TableCell className="text-right font-medium">
+              <TableCell className="text-start font-medium">
                 {studentMap.get(entry.student_id) ?? entry.student_id}
               </TableCell>
               <TableCell
                 dir="rtl"
-                className="rtl-ellipsis max-w-xs text-right"
+                className="rtl-ellipsis max-w-xs text-start"
                 style={{ unicodeBidi: "plaintext" }}
               >
                 {questionMap.get(entry.question_id) ?? entry.question_id}
               </TableCell>
-              <TableCell className="text-right font-medium">
+              <TableCell className="text-start font-medium">
                 {entry.previous_score !== null && entry.previous_score !== undefined
                   ? `${formatFaNumber(entry.previous_score)} ← ${formatFaNumber(entry.new_score)}`
                   : formatFaNumber(entry.new_score)}
               </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="text-start">
                 <GradingMethodBadge method={entry.grading_method} />
               </TableCell>
               <TableCell
                 dir="rtl"
-                className="rtl-ellipsis max-w-sm text-right text-xs text-muted-foreground"
+                className="rtl-ellipsis max-w-sm text-start text-xs text-muted-foreground"
                 style={{ unicodeBidi: "plaintext" }}
               >
                 {entry.reasoning}

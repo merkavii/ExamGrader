@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.dependencies import (
     ConnectionRepositoryDep,
+    DbSession,
     SchoolClassRepositoryDep,
     StudentRepositoryDep,
     TeacherOrLegacyDep,
@@ -21,6 +22,7 @@ router = APIRouter(prefix="/students", tags=["students"])
 @router.post("", response_model=Student, status_code=201)
 def create_student(
     request: StudentCreateRequest,
+    session: DbSession,
     student_repository: StudentRepositoryDep,
     connection_repository: ConnectionRepositoryDep,
     class_repository: SchoolClassRepositoryDep,
@@ -40,7 +42,7 @@ def create_student(
             for s in student_repository.list_all()
             if s.user_id is None or s.user_id in connected_ids
         )
-        ensure_student_limit(current_teacher, visible_count)
+        ensure_student_limit(current_teacher, visible_count, session=session)
 
     student = Student(
         full_name=request.full_name,

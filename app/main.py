@@ -8,9 +8,11 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 import pytesseract
 import requests
 
+from app.dependencies import DbSession, get_db_session
 from app.routers import (
     admin,
     ai_assistant,
@@ -29,8 +31,9 @@ from app.routers import (
     subscription,
 )
 from config.settings import get_settings
-from infrastructure.database.session import init_db
-from security.auth import validate_production_security
+from infrastructure.database.models import PlatformSettingORM, UserORM
+from infrastructure.database.session import SessionLocal, init_db
+from security.auth import decode_access_token, validate_production_security
 
 
 @asynccontextmanager
@@ -51,6 +54,82 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+_MAINTENANCE_EXEMPT_PREFIXES = (
+    "/admin",
+    "/health",
+    "/platform/status",
+    "/auth/login",
+    "/subscription/plans",
+    "/docs",
+    "/redoc",
+    "/openapi.json",
+)
+
+
+def _open_request_session():
+    override = app.dependency_overrides.get(get_db_session)
+    if override is not None:
+        gen = override()
+        return gen, next(gen)
+    db = SessionLocal()
+    return None, db
+
+
+def _close_request_session(gen, db) -> None:
+    if gen is not None:
+        try:
+            next(gen)
+        except StopIteration:
+            pass
+    else:
+        db.close()
+
+
+def _is_maintenance_enabled(session) -> bool:
+    try:
+        row = session.get(PlatformSettingORM, "maintenance_mode")
+        return bool(row and isinstance(row.value, dict) and row.value.get("enabled") is True)
+    except Exception:
+        return False
+
+
+def _caller_is_admin(request: Request, session) -> bool:
+    auth_header = request.headers.get("authorization", "")
+    if not auth_header.lower().startswith("bearer "):
+        return False
+    payload = decode_access_token(auth_header.split(" ", 1)[1].strip())
+    if not payload or "sub" not in payload:
+        return False
+    try:
+        user = session.get(UserORM, payload["sub"])
+        if not user or user.is_suspended:
+            return False
+        if int(payload.get("tv", 0)) != int(user.token_version or 0):
+            return False
+        return user.admin_role in ("admin", "super_admin")
+    except Exception:
+        return False
+
+
+@app.middleware("http")
+async def enforce_maintenance_mode(request: Request, call_next):
+    path = request.url.path
+    if request.method != "OPTIONS" and not path.startswith(_MAINTENANCE_EXEMPT_PREFIXES):
+        gen, db = _open_request_session()
+        try:
+            if _is_maintenance_enabled(db) and not _caller_is_admin(request, db):
+                return JSONResponse(
+                    status_code=503,
+                    content={
+                        "detail": "سامانه موقتاً در حالت تعمیرات و به‌روزرسانی است. لطفاً کمی بعد دوباره تلاش کنید.",
+                        "maintenance_mode": True,
+                    },
+                )
+        finally:
+            _close_request_session(gen, db)
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -99,6 +178,35 @@ app.include_router(objections.router)
 @app.get("/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/platform/status")
+def platform_status(session: DbSession) -> dict:
+    """وضعیت عمومی سامانه برای نمایش بنر اطلاع‌رسانی و حالت تعمیرات."""
+    def _get(key: str, default: dict) -> dict:
+        row = session.get(PlatformSettingORM, key)
+        return row.value if row and isinstance(row.value, dict) else default
+
+    maint = _get("maintenance_mode", {"enabled": False})
+    reg = _get("registration_enabled", {"enabled": True})
+    demo = _get(
+        "allow_demo_plan_switching",
+        {"enabled": get_settings().allow_demo_plan_switching},
+    )
+    banner = _get("announcement_banner", {"enabled": False, "text": ""})
+    return {
+        "maintenance_mode": bool(maint.get("enabled", False)),
+        "registration_enabled": bool(reg.get("enabled", True)),
+        "allow_demo_plan_switching": (
+            False
+            if get_settings().environment == "production"
+            else bool(demo.get("enabled", True))
+        ),
+        "announcement_banner": {
+            "enabled": bool(banner.get("enabled", False)),
+            "text": str(banner.get("text") or "").strip(),
+        },
+    }
 
 
 @app.get("/health/services")

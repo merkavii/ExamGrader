@@ -24,6 +24,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useIncomingConnectionCount } from "@/hooks/useConnections";
 import { useDashboardStats, useServicesHealth } from "@/hooks/useDashboardStats";
 import { formatFaNumber } from "@/lib/formatNumber";
+import { prefetchRoute } from "@/lib/routePrefetch";
 import { cn } from "@/lib/utils";
 
 const TEACHER_NAV_ITEMS = [
@@ -77,6 +78,9 @@ export function Sidebar() {
             key={item.to}
             to={item.to}
             end={item.end}
+            onMouseEnter={() => prefetchRoute(item.to)}
+            onPointerDown={() => prefetchRoute(item.to)}
+            onTouchStart={() => prefetchRoute(item.to)}
             className={({ isActive }) =>
               cn(
                 "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",

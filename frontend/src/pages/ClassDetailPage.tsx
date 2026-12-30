@@ -253,7 +253,7 @@ export function ClassDetailPage() {
               <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="نام، @username یا کد..."
-                className="pr-9"
+                className="ps-9"
                 value={studentSearch}
                 onChange={(e) => setStudentSearch(e.target.value)}
               />

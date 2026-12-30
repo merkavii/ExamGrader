@@ -10,6 +10,7 @@ export function useDashboardStats(enabled = true) {
     queryKey: ["dashboard-stats"],
     queryFn: analyticsApi.getDashboardSummary,
     enabled,
+    staleTime: 30_000,
   });
 }
 

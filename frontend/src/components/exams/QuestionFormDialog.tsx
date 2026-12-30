@@ -36,10 +36,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  getSavedTeacherPlan,
   useGenerateAiQuestion,
   useImproveAiQuestion,
 } from "@/hooks/useAiAssistant";
+import { useSubscription } from "@/hooks/useSubscription";
 import { AiModelSelector } from "@/components/exams/AiModelSelector";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAddQuestion, useUpdateQuestion } from "@/hooks/useExams";
@@ -57,6 +57,7 @@ interface QuestionFormDialogProps {
 export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDialogProps) {
   const isEdit = Boolean(question);
   const { user } = useAuth();
+  const { data: subStatus } = useSubscription(Boolean(user));
   const addQuestion = useAddQuestion(examId);
   const updateQuestion = useUpdateQuestion(examId);
   const generateAiQuestion = useGenerateAiQuestion();
@@ -243,7 +244,7 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
         difficulty: aiDifficulty,
         max_score: Number(maxScore) > 0 ? Number(maxScore) : null,
         model_id: selectedModelId || null,
-        plan: getSavedTeacherPlan(user?.id),
+        plan: subStatus?.plan ?? "free",
       },
       {
         onSuccess: (draft) => {
@@ -298,7 +299,7 @@ export function QuestionFormDialog({ examId, question, trigger }: QuestionFormDi
         rubric: currentRubric,
         topic: topic.trim() || null,
         model_id: selectedModelId || null,
-        plan: getSavedTeacherPlan(user?.id),
+        plan: subStatus?.plan ?? "free",
       },
       {
         onSuccess: (res) => {

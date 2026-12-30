@@ -15,11 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
-import {
-  getSavedTeacherPlan,
-  useAiModels,
-  useRefreshAiModels,
-} from "@/hooks/useAiAssistant";
+import { useAiModels, useRefreshAiModels } from "@/hooks/useAiAssistant";
 import { useSubscription } from "@/hooks/useSubscription";
 import { formatFaNumber } from "@/lib/formatNumber";
 import { cn } from "@/lib/utils";
@@ -102,7 +98,7 @@ export function AiModelSelector({
 }: AiModelSelectorProps) {
   const { user } = useAuth();
   const { data: subStatus } = useSubscription(Boolean(user));
-  const plan = subStatus?.plan ?? getSavedTeacherPlan(user?.id);
+  const plan = subStatus?.plan ?? "free";
   const { data, isLoading, isError } = useAiModels(plan, true);
   const refreshModels = useRefreshAiModels(plan);
 

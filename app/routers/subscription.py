@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from ai.model_registry import PLAN_LABEL_FA, is_unrestricted_user, normalize_plan
 from app.dependencies import DbSession, TeacherOrLegacyDep, UserRepositoryDep
-from infrastructure.database.models import SubscriptionPlanORM
+from infrastructure.database.models import PlatformSettingORM, SubscriptionPlanORM
 from app.schemas import (
     SubscriptionLimits,
     SubscriptionSelectRequest,
@@ -102,8 +102,42 @@ def list_public_subscription_plans(session: DbSession) -> list[dict]:
     ]
 
 
+def get_plan_limits(plan: str, session=None) -> SubscriptionLimits:
+    """دریافت سقف‌های زنده پلن از دیتابیس (با fallback به مقادیر پیش‌فرض)."""
+    norm = normalize_plan(plan)
+    if session is not None:
+        try:
+            row = session.get(SubscriptionPlanORM, norm)
+        except Exception:
+            row = None
+        if row is not None:
+            return SubscriptionLimits(
+                max_classes=row.max_classes,
+                max_students=row.max_students,
+                max_active_exams=row.max_active_exams,
+                monthly_ai_questions=row.monthly_ai_questions,
+            )
+    return PLAN_LIMITS[norm]
+
+
+def is_demo_plan_switching_enabled(session=None) -> bool:
+    """بررسی تنظیم allow_demo_plan_switching از دیتابیس (با fallback به Settings)."""
+    settings = get_settings()
+    if settings.environment == "production":
+        return False
+    if session is not None:
+        try:
+            row = session.get(PlatformSettingORM, "allow_demo_plan_switching")
+        except Exception:
+            row = None
+        if row is not None and isinstance(row.value, dict) and "enabled" in row.value:
+            return bool(row.value["enabled"])
+    return bool(settings.allow_demo_plan_switching)
+
+
 @router.get("/me", response_model=SubscriptionStatusResponse)
 def get_my_subscription(
+    session: DbSession,
     current_teacher: TeacherOrLegacyDep,
     user_repository: UserRepositoryDep,
 ) -> SubscriptionStatusResponse:
@@ -116,7 +150,7 @@ def get_my_subscription(
             expires_at=None,
             usage_month=month_key,
             ai_questions_used=0,
-            limits=PLAN_LIMITS["free"],
+            limits=get_plan_limits("free", session),
         )
 
     fresh = user_repository.get_by_id(current_teacher.id) or current_teacher
@@ -129,17 +163,17 @@ def get_my_subscription(
         expires_at=fresh.plan_expires_at,
         usage_month=month_key,
         ai_questions_used=used,
-        limits=PLAN_LIMITS[plan],
+        limits=get_plan_limits(plan, session),
     )
 
 
-def ensure_class_limit(current_teacher, existing_count: int) -> None:
+def ensure_class_limit(current_teacher, existing_count: int, session=None) -> None:
     if current_teacher is None:
         return
     plan, unrestricted = get_effective_plan_for_user(current_teacher)
     if unrestricted:
         return
-    limit = PLAN_LIMITS[plan].max_classes
+    limit = get_plan_limits(plan, session).max_classes
     if limit is not None and existing_count >= limit:
         raise HTTPException(
             status_code=403,
@@ -147,13 +181,13 @@ def ensure_class_limit(current_teacher, existing_count: int) -> None:
         )
 
 
-def ensure_student_limit(current_teacher, existing_count: int) -> None:
+def ensure_student_limit(current_teacher, existing_count: int, session=None) -> None:
     if current_teacher is None:
         return
     plan, unrestricted = get_effective_plan_for_user(current_teacher)
     if unrestricted:
         return
-    limit = PLAN_LIMITS[plan].max_students
+    limit = get_plan_limits(plan, session).max_students
     if limit is not None and existing_count >= limit:
         raise HTTPException(
             status_code=403,
@@ -161,13 +195,13 @@ def ensure_student_limit(current_teacher, existing_count: int) -> None:
         )
 
 
-def ensure_active_exam_limit(current_teacher, existing_count: int) -> None:
+def ensure_active_exam_limit(current_teacher, existing_count: int, session=None) -> None:
     if current_teacher is None:
         return
     plan, unrestricted = get_effective_plan_for_user(current_teacher)
     if unrestricted:
         return
-    limit = PLAN_LIMITS[plan].max_active_exams
+    limit = get_plan_limits(plan, session).max_active_exams
     if limit is not None and existing_count >= limit:
         raise HTTPException(
             status_code=403,
@@ -178,6 +212,7 @@ def ensure_active_exam_limit(current_teacher, existing_count: int) -> None:
 @router.post("/select-plan", response_model=SubscriptionStatusResponse)
 def select_subscription_plan(
     request: SubscriptionSelectRequest,
+    session: DbSession,
     current_teacher: TeacherOrLegacyDep,
     user_repository: UserRepositoryDep,
 ) -> SubscriptionStatusResponse:
@@ -185,12 +220,12 @@ def select_subscription_plan(
         raise HTTPException(status_code=401, detail="برای تغییر پلن باید وارد حساب معلم شوید.")
 
     settings = get_settings()
-    if (
-        settings.environment == "production" or not settings.allow_demo_plan_switching
-    ) and not is_unrestricted_user(current_teacher.username, settings):
+    if not is_demo_plan_switching_enabled(session) and not is_unrestricted_user(
+        current_teacher.username, settings
+    ):
         raise HTTPException(
             status_code=403,
-            detail="تغییر مستقیم پلن در محیط عملیاتی مجاز نیست؛ لطفاً از طریق درگاه پرداخت اقدام کنید.",
+            detail="تغییر مستقیم پلن در حال حاضر غیرفعال است؛ لطفاً با مدیریت تماس بگیرید.",
         )
 
     now = datetime.now(timezone.utc)
@@ -217,5 +252,5 @@ def select_subscription_plan(
         expires_at=updated.plan_expires_at,
         usage_month=month_key,
         ai_questions_used=used,
-        limits=PLAN_LIMITS[plan],
+        limits=get_plan_limits(plan, session),
     )
