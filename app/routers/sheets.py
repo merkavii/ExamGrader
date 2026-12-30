@@ -26,7 +26,8 @@ from domain.models.student import StudentAnswer
 from extraction.answer_sheet_extractor import AnswerSheetExtractionResult
 from input.manual.manual_input_handler import build_student_answer_from_manual_input
 from input.pdf.pdf_input_processor import PDFExtractionResult
-from input.validation import InputValidationError, validate_image_upload
+from input.validation import InputValidationError, validate_image_upload, validate_pdf_upload
+from export.qr_utils import decode_sheet_qr_from_bytes, decode_sheet_qr_from_pdf
 from ocr.gemini_vision_client import (
     GeminiVisionError,
     extract_exam_sheet_multi_with_gemini,
@@ -356,3 +357,82 @@ async def import_answers_from_csv(
         skipped_count=result.skipped_count,
         errors=[err.model_dump() for err in result.errors],
     )
+
+
+qr_router = APIRouter(prefix="/sheets", tags=["sheets"])
+
+
+@qr_router.post("/detect-qr")
+async def detect_sheet_qr(
+    exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
+    current_teacher: TeacherOrLegacyDep,
+    file: UploadFile = File(...),
+) -> dict:
+    """تشخیص خودکار آزمون و دانش‌آموز از روی کد QR درج‌شده روی برگه چاپی (تصویر یا PDF)."""
+    raw_bytes = await file.read()
+    content_type = (file.content_type or "").lower()
+    filename = (file.filename or "").lower()
+    is_pdf = content_type == "application/pdf" or filename.endswith(".pdf")
+
+    try:
+        if is_pdf:
+            validate_pdf_upload(raw_bytes, content_type=file.content_type, filename=file.filename)
+            if not raw_bytes.startswith(b"%PDF"):
+                raise InputValidationError("فایل PDF معتبر نیست یا خراب است.")
+            info = await run_in_threadpool(decode_sheet_qr_from_pdf, raw_bytes)
+        else:
+            validate_image_upload(raw_bytes, content_type=file.content_type, filename=file.filename)
+            from PIL import Image, UnidentifiedImageError
+            import io as _io
+
+            try:
+                with Image.open(_io.BytesIO(raw_bytes)) as _img:
+                    _img.verify()
+            except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
+                raise InputValidationError("فایل تصویر خراب یا نامعتبر است.")
+            info = await run_in_threadpool(decode_sheet_qr_from_bytes, raw_bytes, "image")
+    except InputValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    if not info:
+        return {
+            "detected": False,
+            "exam_id": None,
+            "exam_title": None,
+            "student_id": None,
+            "student_full_name": None,
+            "message": "کد QR معتبری در این برگه شناسایی نشد.",
+        }
+
+    exam = exam_repository.get_by_id(info.exam_id)
+    if not exam:
+        return {
+            "detected": True,
+            "exam_id": info.exam_id,
+            "exam_title": None,
+            "student_id": info.student_id,
+            "student_full_name": None,
+            "message": "کد QR خوانده شد اما آزمون مربوطه در سامانه یافت نشد.",
+        }
+    _ensure_exam_access(exam, current_teacher)
+
+    student_name: str | None = None
+    found_student_id: str | None = info.student_id
+    if info.student_id:
+        student = student_repository.get_by_id(info.student_id)
+        if student:
+            student_name = student.full_name
+        else:
+            found_student_id = None
+
+    return {
+        "detected": True,
+        "exam_id": exam.id,
+        "exam_title": exam.title,
+        "student_id": found_student_id,
+        "student_full_name": student_name,
+        "message": (
+            f"برگه شناسایی شد: {exam.title}" + (f" — {student_name}" if student_name else "")
+        ),
+    }

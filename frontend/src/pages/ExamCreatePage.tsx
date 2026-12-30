@@ -39,6 +39,9 @@ export function ExamCreatePage() {
   const [accessPassword, setAccessPassword] = useState("");
   const [autoGradeAndPublish, setAutoGradeAndPublish] = useState(false);
   const [allowStudentPhotoUpload, setAllowStudentPhotoUpload] = useState(false);
+  const [shuffleQuestions, setShuffleQuestions] = useState(false);
+  const [shuffleOptions, setShuffleOptions] = useState(false);
+  const [trackTabSwitches, setTrackTabSwitches] = useState(true);
 
   const createExam = useCreateExam();
   const { data: exam } = useExam(examId);
@@ -60,6 +63,9 @@ export function ExamCreatePage() {
         access_password: accessPassword.trim() ? accessPassword.trim() : null,
         auto_grade_and_publish: autoGradeAndPublish,
         allow_student_photo_upload: allowStudentPhotoUpload,
+        shuffle_questions: shuffleQuestions,
+        shuffle_options: shuffleOptions,
+        track_tab_switches: trackTabSwitches,
       },
       {
         onSuccess: (created) => {
@@ -210,6 +216,37 @@ export function ExamCreatePage() {
                   </p>
                 </div>
               </label>
+
+              <div className="space-y-2 rounded-lg border bg-secondary/30 p-3 text-sm">
+                <p className="font-medium">تنظیمات ضدتقلب و تصادفی‌سازی آزمون آنلاین</p>
+                <label className="flex cursor-pointer items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={shuffleQuestions}
+                    onChange={(e) => setShuffleQuestions(e.target.checked)}
+                    className="h-4 w-4 rounded border-input"
+                  />
+                  چیدمان تصادفی ترتیب سؤال‌ها برای هر دانش‌آموز
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={shuffleOptions}
+                    onChange={(e) => setShuffleOptions(e.target.checked)}
+                    className="h-4 w-4 rounded border-input"
+                  />
+                  چیدمان تصادفی گزینه‌های سؤالات تستی
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={trackTabSwitches}
+                    onChange={(e) => setTrackTabSwitches(e.target.checked)}
+                    className="h-4 w-4 rounded border-input"
+                  />
+                  ثبت خروج از تب/پنجره و زمان پاسخ‌گویی به هر سؤال
+                </label>
+              </div>
 
               <Button type="submit" className="w-full" disabled={createExam.isPending || !title.trim()}>
                 {createExam.isPending ? "در حال ساخت..." : "ادامه و افزودن سؤال‌ها"}

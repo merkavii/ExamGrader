@@ -110,6 +110,9 @@ export interface Exam {
   auto_grade_and_publish?: boolean;
   results_published?: boolean;
   allow_student_photo_upload?: boolean;
+  shuffle_questions?: boolean;
+  shuffle_options?: boolean;
+  track_tab_switches?: boolean;
   is_deleted: boolean;
 }
 
@@ -239,6 +242,10 @@ export interface SheetProcessingItem {
   overall_status: GradingStatus;
   is_online_submission?: boolean;
   results_published?: boolean;
+  tab_switch_count?: number;
+  blur_count?: number;
+  is_flagged?: boolean;
+  question_timings?: Record<string, number> | null;
 }
 
 export interface ExamProcessingStatus {
@@ -464,6 +471,11 @@ export interface UnlockedExam {
   expires_at?: string | null;
   already_submitted: boolean;
   allow_student_photo_upload?: boolean;
+  track_tab_switches?: boolean;
+  shuffle_questions?: boolean;
+  shuffle_options?: boolean;
+  tab_switch_count?: number;
+  blur_count?: number;
   questions: SanitizedQuestion[];
   existing_answers: Record<string, AnswerContent>;
 }

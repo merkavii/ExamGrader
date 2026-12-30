@@ -32,6 +32,16 @@ export const studentPortalApi = {
       body: payload,
     }),
 
+  reportProctorEvent: (
+    examId: string,
+    event_type: "tab_switch" | "blur",
+    question_id?: string
+  ) =>
+    apiRequest<{ tab_switch_count: number; blur_count: number; is_flagged: boolean }>(
+      `/student/exams/${examId}/proctor-event`,
+      { method: "POST", body: { event_type, question_id } }
+    ),
+
   extractAnswerPhoto: (examId: string, imageFile: File, questionId?: string) => {
     const formData = new FormData();
     formData.append("image", imageFile);

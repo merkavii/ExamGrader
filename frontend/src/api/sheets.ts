@@ -12,7 +12,22 @@ import type {
 } from "@/types/domain";
 import type { SheetSubmitRequest } from "@/types/requests";
 
+export interface SheetQRDetectionResult {
+  detected: boolean;
+  exam_id: string | null;
+  exam_title: string | null;
+  student_id: string | null;
+  student_full_name: string | null;
+  message: string;
+}
+
 export const sheetsApi = {
+  detectQr: (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiUpload<SheetQRDetectionResult>("/sheets/detect-qr", formData);
+  },
+
   submitAnswers: (examId: string, studentId: string, payload: SheetSubmitRequest) =>
     apiRequest<StudentAnswer[]>(`/exams/${examId}/students/${studentId}/answers`, {
       method: "POST",

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from domain.models.enums import QuestionType
 from domain.models.exam import Exam, Question
+from export.qr_utils import build_sheet_qr_payload, render_qr_pil_image
 
 # ابعاد فیزیکی استاندارد بر حسب اینچ (1 inch = 25.4 mm)
 _PAGE_DIMENSIONS_INCHES: dict[str, tuple[float, float]] = {
@@ -54,6 +55,9 @@ class ExamSheetRenderOptions(BaseModel):
     dpi: int = Field(default=150, ge=100, le=300)
     include_header: bool = True
     include_answer_boxes: bool = True
+    include_qr: bool = True
+    student_id: str | None = None
+    student_name: str | None = None
 
 
 class RenderedPage(BaseModel):
@@ -496,10 +500,29 @@ class ExamSheetRenderer:
         cursor_y = margin
 
         # سربرگ صفحه اول (یا سربرگ فشرده صفحات بعدی)
+        qr_img: Image.Image | None = None
+        if opts.include_qr:
+            qr_payload = build_sheet_qr_payload(exam.id, opts.student_id)
+            qr_size = int((128 if page_number == 1 and opts.include_header else 78) * scale)
+            qr_img = render_qr_pil_image(qr_payload, target_px=max(64, qr_size))
+
         if page_number == 1 and opts.include_header:
-            cursor_y = self._draw_exam_header(draw, exam, margin, right_x, content_w, cursor_y, scale)
+            cursor_y = self._draw_exam_header(
+                draw,
+                exam,
+                margin,
+                right_x,
+                content_w,
+                cursor_y,
+                scale,
+                canvas_img=img,
+                qr_img=qr_img,
+                student_name=opts.student_name,
+            )
         else:
             mini_font = self._load_font(int(17 * scale), bold=True)
+            if qr_img is not None:
+                img.paste(qr_img, (margin, cursor_y - int(8 * scale)))
             self._draw_rtl_text(
                 draw,
                 (right_x, cursor_y),
@@ -507,7 +530,8 @@ class ExamSheetRenderer:
                 mini_font,
                 fill=(70, 80, 95),
             )
-            cursor_y += int(36 * scale)
+            header_step = max(int(36 * scale), (qr_img.height if qr_img is not None else 0) - int(2 * scale))
+            cursor_y += header_step
             draw.line([(margin, cursor_y), (right_x, cursor_y)], fill=(200, 206, 218), width=max(1, int(scale)))
             cursor_y += int(20 * scale)
 
@@ -590,6 +614,9 @@ class ExamSheetRenderer:
         content_w: int,
         top_y: int,
         scale: float,
+        canvas_img: Image.Image | None = None,
+        qr_img: Image.Image | None = None,
+        student_name: str | None = None,
     ) -> int:
         header_h = int(172 * scale)
         draw.rounded_rectangle(
@@ -605,10 +632,24 @@ class ExamSheetRenderer:
         font_small = self._load_font(int(17 * scale))
 
         pad = int(18 * scale)
+        info_left_x = left_x + pad
+        if qr_img is not None and canvas_img is not None:
+            qr_x = left_x + int(14 * scale)
+            qr_y = top_y + max(int(10 * scale), (header_h - qr_img.height) // 2)
+            draw.rectangle(
+                [qr_x - 3, qr_y - 3, qr_x + qr_img.width + 3, qr_y + qr_img.height + 3],
+                fill=(255, 255, 255),
+                outline=(185, 196, 214),
+                width=1,
+            )
+            canvas_img.paste(qr_img, (qr_x, qr_y))
+            info_left_x = qr_x + qr_img.width + int(18 * scale)
+
+        title_text = f"{exam.title}" + (f"  ({student_name})" if student_name else "")
         self._draw_rtl_text(
             draw,
             (right_x - pad, top_y + int(16 * scale)),
-            exam.title,
+            title_text,
             font_title,
             fill=(24, 38, 72),
         )
@@ -617,7 +658,7 @@ class ExamSheetRenderer:
         q_count_str = _to_persian_num(len(exam.questions))
         self._draw_rtl_text(
             draw,
-            (left_x + pad, top_y + int(20 * scale)),
+            (info_left_x, top_y + int(20 * scale)),
             f"تعداد سؤال: {q_count_str}  |  بارم کل: {total_score_str} نمره",
             font_small,
             fill=(65, 78, 102),
@@ -625,16 +666,22 @@ class ExamSheetRenderer:
         )
 
         sep_y = top_y + int(62 * scale)
-        draw.line([(left_x + pad, sep_y), (right_x - pad, sep_y)], fill=(205, 212, 226), width=max(1, int(scale)))
+        draw.line([(info_left_x, sep_y), (right_x - pad, sep_y)], fill=(205, 212, 226), width=max(1, int(scale)))
 
         row1_y = sep_y + int(18 * scale)
         row2_y = sep_y + int(58 * scale)
-        mid_x = left_x + content_w // 2
+        usable_header_w = max(200, (right_x - pad) - info_left_x)
+        mid_x = info_left_x + int(usable_header_w * 0.48)
 
-        self._draw_rtl_text(draw, (right_x - pad, row1_y), "نام و نام خانوادگی: .........................................", font_info)
-        self._draw_rtl_text(draw, (mid_x - pad, row1_y), "کد دانش‌آموزی: ...........................", font_info)
+        name_line = (
+            f"نام و نام خانوادگی: {student_name}"
+            if student_name
+            else "نام و نام خانوادگی: ..............................."
+        )
+        self._draw_rtl_text(draw, (right_x - pad, row1_y), name_line, font_info)
+        self._draw_rtl_text(draw, (mid_x, row1_y), "کد دانش‌آموزی: .....................", font_info)
         self._draw_rtl_text(draw, (right_x - pad, row2_y), "کلاس / پایه: ...........................", font_info)
-        self._draw_rtl_text(draw, (mid_x - pad, row2_y), "تاریخ:  .... / .... / ........", font_info)
+        self._draw_rtl_text(draw, (mid_x, row2_y), "تاریخ:  .... / .... / ........", font_info)
 
         return top_y + header_h + int(22 * scale)
 

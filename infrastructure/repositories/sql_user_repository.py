@@ -456,6 +456,82 @@ class SqlExamAttemptRepository:
         self._session.commit()
         return attempt_from_orm(orm)
 
+    def record_proctor_event(
+        self,
+        exam_id: str,
+        student_id: str,
+        event_type: str,
+        question_id: str | None = None,
+    ) -> ExamAttempt | None:
+        orm = self._session.scalars(
+            select(ExamAttemptORM).where(
+                ExamAttemptORM.exam_id == exam_id,
+                ExamAttemptORM.student_id == student_id,
+            )
+        ).first()
+        if not orm or orm.status == "submitted":
+            return attempt_from_orm(orm) if orm else None
+        if event_type == "tab_switch":
+            orm.tab_switch_count = int(orm.tab_switch_count or 0) + 1
+        elif event_type == "blur":
+            orm.blur_count = int(orm.blur_count or 0) + 1
+        events = list(orm.anti_cheat_events or [])
+        events.append(
+            {
+                "type": event_type,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                **({"question_id": question_id} if question_id else {}),
+            }
+        )
+        orm.anti_cheat_events = events[-100:]
+        orm.is_flagged = bool(
+            int(orm.tab_switch_count or 0) >= 3 or int(orm.blur_count or 0) >= 5
+        )
+        self._session.commit()
+        return attempt_from_orm(orm)
+
+    def update_anti_cheat_summary(
+        self,
+        exam_id: str,
+        student_id: str,
+        tab_switch_count: int = 0,
+        blur_count: int = 0,
+        question_timings: dict[str, int] | None = None,
+        events: list[dict] | None = None,
+    ) -> ExamAttempt | None:
+        orm = self._session.scalars(
+            select(ExamAttemptORM).where(
+                ExamAttemptORM.exam_id == exam_id,
+                ExamAttemptORM.student_id == student_id,
+            )
+        ).first()
+        if not orm:
+            return None
+        # ? merge با max() تا دانش‌آموز نتواند رویدادهای ثبت‌شده را صفر کند
+        orm.tab_switch_count = max(int(orm.tab_switch_count or 0), max(0, int(tab_switch_count)))
+        orm.blur_count = max(int(orm.blur_count or 0), max(0, int(blur_count)))
+        if question_timings:
+            merged_timings = dict(orm.question_timings or {})
+            for qid, sec in question_timings.items():
+                val = max(0, min(36_000, int(sec)))
+                merged_timings[str(qid)] = max(int(merged_timings.get(str(qid), 0)), val)
+            orm.question_timings = merged_timings
+        if events:
+            existing = list(orm.anti_cheat_events or [])
+            seen = {(e.get("type"), e.get("timestamp")) for e in existing if isinstance(e, dict)}
+            for ev in events:
+                if isinstance(ev, dict):
+                    key = (ev.get("type"), ev.get("timestamp"))
+                    if key not in seen:
+                        existing.append(ev)
+                        seen.add(key)
+            orm.anti_cheat_events = existing[-100:]
+        orm.is_flagged = bool(
+            int(orm.tab_switch_count or 0) >= 3 or int(orm.blur_count or 0) >= 5
+        )
+        self._session.commit()
+        return attempt_from_orm(orm)
+
     def list_by_student(self, student_id: str) -> list[ExamAttempt]:
         rows = self._session.scalars(
             select(ExamAttemptORM)

@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Camera, CheckCircle2, Clock, Loader2, Lock, Send } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
+import { studentPortalApi } from "@/api/studentPortal";
 import { PageHeader } from "@/components/common/PageHeader";
 import { FillInBlankInputs } from "@/components/common/FillInBlankText";
 import { QuestionContentWithImage } from "@/components/common/QuestionImageBlock";
@@ -57,6 +58,30 @@ export function StudentTakeExamPage() {
   const [answers, setAnswers] = useState<Record<string, AnswerContent>>({});
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [tabSwitchCount, setTabSwitchCount] = useState(0);
+  const [blurCount, setBlurCount] = useState(0);
+  const tabSwitchRef = useRef(0);
+  const blurRef = useRef(0);
+  const timingsRef = useRef<Record<string, number>>({});
+  const activeQuestionRef = useRef<{ id: string; enteredAt: number } | null>(null);
+  const proctorEventsRef = useRef<Array<{ type: string; timestamp: string; question_id?: string }>>([]);
+  const lastProctorReportRef = useRef<number>(0);
+
+  const flushActiveQuestionTiming = () => {
+    const active = activeQuestionRef.current;
+    if (!active) return;
+    const elapsed = Math.floor((Date.now() - active.enteredAt) / 1000);
+    if (elapsed > 0) {
+      timingsRef.current[active.id] = (timingsRef.current[active.id] ?? 0) + elapsed;
+    }
+    activeQuestionRef.current = { id: active.id, enteredAt: Date.now() };
+  };
+
+  const trackQuestionFocus = (questionId: string) => {
+    if (activeQuestionRef.current?.id === questionId) return;
+    flushActiveQuestionTiming();
+    activeQuestionRef.current = { id: questionId, enteredAt: Date.now() };
+  };
 
   const submitExam = useSubmitStudentExam(unlocked?.exam_id ?? "");
   const extractPhoto = useExtractStudentAnswerPhoto(unlocked?.exam_id ?? "");
@@ -98,6 +123,10 @@ export function StudentTakeExamPage() {
         onSuccess: (data) => {
           setUnlocked(data);
           autoSubmittedRef.current = false;
+          tabSwitchRef.current = data.tab_switch_count ?? 0;
+          blurRef.current = data.blur_count ?? 0;
+          setTabSwitchCount(tabSwitchRef.current);
+          setBlurCount(blurRef.current);
           const draft = data.already_submitted ? {} : loadDraftAnswers(data.exam_id);
           setAnswers({ ...(data.existing_answers ?? {}), ...draft });
         },
@@ -142,6 +171,10 @@ export function StudentTakeExamPage() {
           setUnlocked(data);
           setNeedsPassword(false);
           autoSubmittedRef.current = false;
+          tabSwitchRef.current = data.tab_switch_count ?? 0;
+          blurRef.current = data.blur_count ?? 0;
+          setTabSwitchCount(tabSwitchRef.current);
+          setBlurCount(blurRef.current);
           const draft = data.already_submitted ? {} : loadDraftAnswers(data.exam_id);
           setAnswers({ ...(data.existing_answers ?? {}), ...draft });
         },
@@ -163,8 +196,60 @@ export function StudentTakeExamPage() {
     }
   }, [answers, draftStorageKey, unlocked]);
 
+  useEffect(() => {
+    if (!unlocked || unlocked.already_submitted || unlocked.track_tab_switches === false) {
+      return;
+    }
+
+    const recordEvent = (eventType: "tab_switch" | "blur") => {
+      const now = Date.now();
+      if (now - lastProctorReportRef.current < 800) return;
+      lastProctorReportRef.current = now;
+
+      const qid = activeQuestionRef.current?.id;
+      if (eventType === "tab_switch") {
+        tabSwitchRef.current += 1;
+        setTabSwitchCount(tabSwitchRef.current);
+        toast.warning("خروج از صفحه آزمون ثبت شد — لطفاً روی برگه آزمون بمانید.");
+      } else {
+        blurRef.current += 1;
+        setBlurCount(blurRef.current);
+      }
+      proctorEventsRef.current = [
+        ...proctorEventsRef.current.slice(-99),
+        {
+          type: eventType,
+          timestamp: new Date(now).toISOString(),
+          ...(qid ? { question_id: qid } : {}),
+        },
+      ];
+      void studentPortalApi.reportProctorEvent(unlocked.exam_id, eventType, qid).catch(() => {
+        // fallback summary will also be sent on submit
+      });
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        recordEvent("tab_switch");
+      }
+    };
+    const handleBlur = () => {
+      if (!document.hidden) {
+        recordEvent("blur");
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("blur", handleBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("blur", handleBlur);
+    };
+  }, [unlocked]);
+
   function executeSubmit(isAutoSubmit = false) {
     if (!unlocked || submitExam.isPending || unlocked.already_submitted) return;
+    flushActiveQuestionTiming();
     const payload = {
       answers: unlocked.questions
         .map((q) => ({
@@ -180,6 +265,15 @@ export function StudentTakeExamPage() {
             Boolean(c.matching_pairs && Object.keys(c.matching_pairs).length > 0)
           );
         }),
+      anti_cheat:
+        unlocked.track_tab_switches === false
+          ? undefined
+          : {
+              tab_switch_count: tabSwitchRef.current,
+              blur_count: blurRef.current,
+              question_timings: { ...timingsRef.current },
+              events: proctorEventsRef.current,
+            },
     };
 
     submitExam.mutate(payload, {
@@ -210,6 +304,7 @@ export function StudentTakeExamPage() {
   }, [remainingSeconds, unlocked]);
 
   function updateAnswer(questionId: string, content: AnswerContent) {
+    trackQuestionFocus(questionId);
     setAnswers((prev) => ({ ...prev, [questionId]: content }));
   }
 
@@ -350,7 +445,15 @@ export function StudentTakeExamPage() {
         title={unlocked.title}
         description={`معلم: ${unlocked.teacher_name} • ${unlocked.questions.length} سؤال`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {unlocked.track_tab_switches !== false && !unlocked.already_submitted && (tabSwitchCount > 0 || blurCount > 0) && (
+              <Badge
+                variant={tabSwitchCount >= 3 || blurCount >= 5 ? "destructive" : "warning"}
+                className="text-[11px]"
+              >
+                ثبت خروج از صفحه: {tabSwitchCount} تب · {blurCount} فوکوس
+              </Badge>
+            )}
             {draftSavedAt && !unlocked.already_submitted && (
               <Badge variant="outline" className="text-[11px] text-emerald-400">
                 ذخیره خودکار ({draftSavedAt})

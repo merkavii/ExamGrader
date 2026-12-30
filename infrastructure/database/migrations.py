@@ -32,6 +32,7 @@ def run_migrations(engine: Engine) -> None:
 
     dt_type = "DATETIME" if dialect == "sqlite" else "TIMESTAMP"
     bool_false = "0" if dialect == "sqlite" else "FALSE"
+    bool_true = "1" if dialect == "sqlite" else "TRUE"
 
     with engine.begin() as conn:
         user_cols = _existing_columns(conn, "users")
@@ -69,6 +70,15 @@ def run_migrations(engine: Engine) -> None:
                 conn, "exams", exam_cols, "allow_student_photo_upload", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
             )
             _add_column_if_missing(
+                conn, "exams", exam_cols, "shuffle_questions", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
+            )
+            _add_column_if_missing(
+                conn, "exams", exam_cols, "shuffle_options", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
+            )
+            _add_column_if_missing(
+                conn, "exams", exam_cols, "track_tab_switches", f"BOOLEAN NOT NULL DEFAULT {bool_true}"
+            )
+            _add_column_if_missing(
                 conn, "exams", exam_cols, "is_deleted", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
             )
 
@@ -91,6 +101,20 @@ def run_migrations(engine: Engine) -> None:
         class_cols = _existing_columns(conn, "classes")
         if class_cols:
             _add_column_if_missing(conn, "classes", class_cols, "owner_teacher_id", "VARCHAR")
+
+        attempt_cols = _existing_columns(conn, "exam_attempts")
+        if attempt_cols:
+            _add_column_if_missing(
+                conn, "exam_attempts", attempt_cols, "tab_switch_count", "INTEGER NOT NULL DEFAULT 0"
+            )
+            _add_column_if_missing(
+                conn, "exam_attempts", attempt_cols, "blur_count", "INTEGER NOT NULL DEFAULT 0"
+            )
+            _add_column_if_missing(conn, "exam_attempts", attempt_cols, "question_timings", "JSON")
+            _add_column_if_missing(conn, "exam_attempts", attempt_cols, "anti_cheat_events", "JSON")
+            _add_column_if_missing(
+                conn, "exam_attempts", attempt_cols, "is_flagged", f"BOOLEAN NOT NULL DEFAULT {bool_false}"
+            )
 
         student_cols = _existing_columns(conn, "students")
         if student_cols:

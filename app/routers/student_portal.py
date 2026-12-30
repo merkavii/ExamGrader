@@ -29,6 +29,8 @@ from app.schemas import (
     ExtractedAnswerPhotoResponse,
     GradeObjectionCreateRequest,
     GradeObjectionResponse,
+    ProctorEventRequest,
+    ProctorEventResponse,
     SanitizedQuestionResponse,
     StudentExamListItem,
     StudentExamResultDetailResponse,
@@ -273,15 +275,24 @@ def unlock_exam_by_link(
         )
     }
 
+    ordered_questions = list(exam.questions)
+    if exam.shuffle_questions:
+        q_rng = random.Random(f"{exam.id}:{current_student.id}:questions")
+        q_rng.shuffle(ordered_questions)
+
     sanitized_questions = []
-    for q in exam.questions:
+    for q in ordered_questions:
         left_items: list[str] | None = None
         right_items: list[str] | None = None
         if q.question_type.value == "matching" and q.correct_answer.matching_pairs:
             left_items = list(q.correct_answer.matching_pairs.keys())
             right_items = list(dict.fromkeys(q.correct_answer.matching_pairs.values()))
-            rng = random.Random(q.id)
+            rng = random.Random(f"{q.id}:{current_student.id}:match")
             rng.shuffle(right_items)
+        opts = list(q.options) if q.options else None
+        if opts and exam.shuffle_options and q.question_type.value == "multiple_choice":
+            opt_rng = random.Random(f"{exam.id}:{current_student.id}:{q.id}:opts")
+            opt_rng.shuffle(opts)
         sanitized_questions.append(
             SanitizedQuestionResponse(
                 id=q.id,
@@ -289,7 +300,7 @@ def unlock_exam_by_link(
                 question_text=q.question_text,
                 question_type=q.question_type,
                 max_score=q.max_score,
-                options=q.options,
+                options=opts,
                 unit=q.correct_answer.unit,
                 matching_left_items=left_items,
                 matching_right_items=right_items,
@@ -307,8 +318,48 @@ def unlock_exam_by_link(
         expires_at=expires_at,
         already_submitted=attempt.status == "submitted",
         allow_student_photo_upload=exam.allow_student_photo_upload,
+        track_tab_switches=exam.track_tab_switches,
+        shuffle_questions=exam.shuffle_questions,
+        shuffle_options=exam.shuffle_options,
+        tab_switch_count=attempt.tab_switch_count,
+        blur_count=attempt.blur_count,
         questions=sanitized_questions,
         existing_answers=existing_answers,
+    )
+
+
+@router.post("/exams/{exam_id}/proctor-event", response_model=ProctorEventResponse)
+def report_proctor_event(
+    exam_id: str,
+    request: ProctorEventRequest,
+    current_student: StudentUserDep,
+    exam_repository: ExamRepositoryDep,
+    connection_repository: ConnectionRepositoryDep,
+    class_repository: SchoolClassRepositoryDep,
+    exam_attempt_repository: ExamAttemptRepositoryDep,
+) -> ProctorEventResponse:
+    """ثبت سبک رویدادهای خروج از تب/فوکوس در حین برگزاری آزمون آنلاین."""
+    exam = exam_repository.get_by_id(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="آزمون یافت نشد.")
+    _ensure_student_can_access_exam(
+        exam, current_student.id, connection_repository, class_repository
+    )
+    if not exam.track_tab_switches:
+        return ProctorEventResponse(tab_switch_count=0, blur_count=0, is_flagged=False)
+
+    updated = exam_attempt_repository.record_proctor_event(
+        exam_id=exam_id,
+        student_id=current_student.id,
+        event_type=request.event_type,
+        question_id=request.question_id,
+    )
+    if not updated:
+        raise HTTPException(status_code=403, detail="ابتدا باید وارد آزمون شوید.")
+    return ProctorEventResponse(
+        tab_switch_count=updated.tab_switch_count,
+        blur_count=updated.blur_count,
+        is_flagged=updated.is_flagged,
     )
 
 
@@ -434,6 +485,16 @@ def submit_student_exam(
             source=AnswerSource.API,
         )
         student_answer_repository.save(answer)
+
+    if request.anti_cheat and exam.track_tab_switches:
+        exam_attempt_repository.update_anti_cheat_summary(
+            exam_id=exam_id,
+            student_id=current_student.id,
+            tab_switch_count=request.anti_cheat.tab_switch_count,
+            blur_count=request.anti_cheat.blur_count,
+            question_timings=request.anti_cheat.question_timings,
+            events=request.anti_cheat.events,
+        )
 
     updated_attempt = exam_attempt_repository.mark_submitted(exam_id, current_student.id)
 

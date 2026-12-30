@@ -23,6 +23,8 @@ export interface PrintableExamParams {
   dpi?: number;
   includeHeader?: boolean;
   includeAnswerBoxes?: boolean;
+  includeQr?: boolean;
+  studentId?: string | null;
 }
 
 function buildPrintableQuery(params: PrintableExamParams): string {
@@ -36,6 +38,8 @@ function buildPrintableQuery(params: PrintableExamParams): string {
   if (params.includeAnswerBoxes !== undefined) {
     sp.set("include_answer_boxes", String(params.includeAnswerBoxes));
   }
+  if (params.includeQr !== undefined) sp.set("include_qr", String(params.includeQr));
+  if (params.studentId) sp.set("student_id", params.studentId);
   const qs = sp.toString();
   return qs ? `?${qs}` : "";
 }

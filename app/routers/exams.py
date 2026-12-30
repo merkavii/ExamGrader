@@ -18,6 +18,7 @@ from app.dependencies import (
     ExamRepositoryDep,
     ExamSheetRendererDep,
     SchoolClassRepositoryDep,
+    StudentRepositoryDep,
     TeacherOrLegacyDep,
 )
 from app.routers.subscription import ensure_active_exam_limit
@@ -91,6 +92,9 @@ def create_exam(
         auto_grade_and_publish=request.auto_grade_and_publish,
         results_published=False,
         allow_student_photo_upload=request.allow_student_photo_upload,
+        shuffle_questions=request.shuffle_questions,
+        shuffle_options=request.shuffle_options,
+        track_tab_switches=request.track_tab_switches,
     )
     exam_repository.save(exam, access_password=request.access_password)
     return exam_repository.get_by_id(exam.id) or exam
@@ -161,6 +165,9 @@ def update_exam(
         auto_grade_and_publish=request.auto_grade_and_publish,
         results_published=request.results_published,
         allow_student_photo_upload=request.allow_student_photo_upload,
+        shuffle_questions=request.shuffle_questions,
+        shuffle_options=request.shuffle_options,
+        track_tab_switches=request.track_tab_switches,
     )
     assert updated is not None
     return updated
@@ -384,6 +391,9 @@ def _render_exam_or_404(
     dpi: int,
     include_header: bool,
     include_answer_boxes: bool,
+    include_qr: bool = True,
+    student_id: str | None = None,
+    student_repository=None,
 ):
     exam = exam_repository.get_by_id(exam_id)
     if not exam:
@@ -391,12 +401,23 @@ def _render_exam_or_404(
     _ensure_exam_access(exam, current_teacher)
     if not exam.questions:
         raise HTTPException(status_code=400, detail="Exam has no questions to render")
+    student_name: str | None = None
+    if student_id:
+        if student_repository is None:
+            raise HTTPException(status_code=400, detail="Student lookup unavailable")
+        student = student_repository.get_by_id(student_id)
+        if not student:
+            raise HTTPException(status_code=404, detail="دانش‌آموز انتخاب‌شده یافت نشد.")
+        student_name = student.full_name
     options = ExamSheetRenderOptions(
         page_size=page_size,
         target_pages=target_pages,
         dpi=dpi,
         include_header=include_header,
         include_answer_boxes=include_answer_boxes,
+        include_qr=include_qr,
+        student_id=student_id,
+        student_name=student_name,
     )
     return renderer.render(exam, options)
 
@@ -405,6 +426,7 @@ def _render_exam_or_404(
 def preview_printable_exam(
     exam_id: str,
     exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
     renderer: ExamSheetRendererDep,
     current_teacher: TeacherOrLegacyDep,
     page_size: Literal["a4", "a5", "letter"] = Query(default="a4"),
@@ -412,6 +434,8 @@ def preview_printable_exam(
     dpi: int = Query(default=150, ge=100, le=300),
     include_header: bool = Query(default=True),
     include_answer_boxes: bool = Query(default=True),
+    include_qr: bool = Query(default=True),
+    student_id: str | None = Query(default=None),
 ) -> PrintableExamPreviewResponse:
     rendered = _render_exam_or_404(
         exam_id,
@@ -423,6 +447,9 @@ def preview_printable_exam(
         dpi,
         include_header,
         include_answer_boxes,
+        include_qr=include_qr,
+        student_id=student_id,
+        student_repository=student_repository,
     )
     return PrintableExamPreviewResponse.from_rendered(rendered)
 
@@ -432,6 +459,7 @@ def download_printable_page_png(
     exam_id: str,
     page_number: int,
     exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
     renderer: ExamSheetRendererDep,
     current_teacher: TeacherOrLegacyDep,
     page_size: Literal["a4", "a5", "letter"] = Query(default="a4"),
@@ -439,6 +467,8 @@ def download_printable_page_png(
     dpi: int = Query(default=150, ge=100, le=300),
     include_header: bool = Query(default=True),
     include_answer_boxes: bool = Query(default=True),
+    include_qr: bool = Query(default=True),
+    student_id: str | None = Query(default=None),
 ) -> Response:
     rendered = _render_exam_or_404(
         exam_id,
@@ -450,6 +480,9 @@ def download_printable_page_png(
         dpi,
         include_header,
         include_answer_boxes,
+        include_qr=include_qr,
+        student_id=student_id,
+        student_repository=student_repository,
     )
     if page_number < 1 or page_number > rendered.page_count:
         raise HTTPException(status_code=404, detail="Requested page number out of range")
@@ -467,6 +500,7 @@ def download_printable_page_png(
 def download_printable_images_zip(
     exam_id: str,
     exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
     renderer: ExamSheetRendererDep,
     current_teacher: TeacherOrLegacyDep,
     page_size: Literal["a4", "a5", "letter"] = Query(default="a4"),
@@ -474,6 +508,8 @@ def download_printable_images_zip(
     dpi: int = Query(default=150, ge=100, le=300),
     include_header: bool = Query(default=True),
     include_answer_boxes: bool = Query(default=True),
+    include_qr: bool = Query(default=True),
+    student_id: str | None = Query(default=None),
 ) -> StreamingResponse:
     rendered = _render_exam_or_404(
         exam_id,
@@ -485,6 +521,9 @@ def download_printable_images_zip(
         dpi,
         include_header,
         include_answer_boxes,
+        include_qr=include_qr,
+        student_id=student_id,
+        student_repository=student_repository,
     )
     zip_bytes = rendered.to_zip_bytes()
     return StreamingResponse(
@@ -500,6 +539,7 @@ def download_printable_images_zip(
 def download_printable_pdf(
     exam_id: str,
     exam_repository: ExamRepositoryDep,
+    student_repository: StudentRepositoryDep,
     renderer: ExamSheetRendererDep,
     current_teacher: TeacherOrLegacyDep,
     page_size: Literal["a4", "a5", "letter"] = Query(default="a4"),
@@ -507,6 +547,8 @@ def download_printable_pdf(
     dpi: int = Query(default=150, ge=100, le=300),
     include_header: bool = Query(default=True),
     include_answer_boxes: bool = Query(default=True),
+    include_qr: bool = Query(default=True),
+    student_id: str | None = Query(default=None),
 ) -> StreamingResponse:
     rendered = _render_exam_or_404(
         exam_id,
@@ -518,6 +560,9 @@ def download_printable_pdf(
         dpi,
         include_header,
         include_answer_boxes,
+        include_qr=include_qr,
+        student_id=student_id,
+        student_repository=student_repository,
     )
     pdf_bytes = rendered.to_pdf_bytes()
     return StreamingResponse(

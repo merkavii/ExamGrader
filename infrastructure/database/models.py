@@ -62,6 +62,9 @@ class ExamORM(Base):
     auto_grade_and_publish: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     results_published: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     allow_student_photo_upload: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    shuffle_questions: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    shuffle_options: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    track_tab_switches: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
@@ -133,6 +136,11 @@ class ExamAttemptORM(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     status: Mapped[str] = mapped_column(String, nullable=False)
+    tab_switch_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    blur_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    question_timings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    anti_cheat_events: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    is_flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class StudentAnswerORM(Base):

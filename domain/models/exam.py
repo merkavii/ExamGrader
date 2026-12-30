@@ -165,6 +165,9 @@ class Exam(BaseModel):
     auto_grade_and_publish: bool = False
     results_published: bool = False
     allow_student_photo_upload: bool = False
+    shuffle_questions: bool = False
+    shuffle_options: bool = False
+    track_tab_switches: bool = True
     is_deleted: bool = False
 
     # ? زمان ساخت آزمون - برای مرتب‌سازی زمانی در تحلیل روند پیشرفت دانش‌آموز

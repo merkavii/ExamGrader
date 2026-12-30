@@ -37,6 +37,7 @@ import { ApiError, apiDownloadBlob } from "@/api/client";
 import { formatFaNumber } from "@/lib/formatNumber";
 import { examsApi } from "@/api/exams";
 import { gradingApi } from "@/api/grading";
+import { sheetsApi } from "@/api/sheets";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -310,6 +311,15 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
   const [allowStudentPhotoUpload, setAllowStudentPhotoUpload] = useState(
     Boolean(exam.allow_student_photo_upload)
   );
+  const [shuffleQuestions, setShuffleQuestions] = useState(
+    Boolean(exam.shuffle_questions)
+  );
+  const [shuffleOptions, setShuffleOptions] = useState(
+    Boolean(exam.shuffle_options)
+  );
+  const [trackTabSwitches, setTrackTabSwitches] = useState(
+    exam.track_tab_switches ?? true
+  );
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -323,6 +333,9 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
       setClearPassword(false);
       setAutoGradeAndPublish(Boolean(exam.auto_grade_and_publish));
       setAllowStudentPhotoUpload(Boolean(exam.allow_student_photo_upload));
+      setShuffleQuestions(Boolean(exam.shuffle_questions));
+      setShuffleOptions(Boolean(exam.shuffle_options));
+      setTrackTabSwitches(exam.track_tab_switches ?? true);
     }
   }
 
@@ -344,6 +357,9 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
         clear_password: clearPassword,
         auto_grade_and_publish: autoGradeAndPublish,
         allow_student_photo_upload: allowStudentPhotoUpload,
+        shuffle_questions: shuffleQuestions,
+        shuffle_options: shuffleOptions,
+        track_tab_switches: trackTabSwitches,
       },
       {
         onSuccess: () => {
@@ -473,6 +489,36 @@ function ExamSettingsDialog({ exam }: { exam: Exam }) {
               </span>
             </span>
           </label>
+          <div className="space-y-1.5 rounded-md border bg-secondary/30 p-2.5 text-xs">
+            <p className="font-medium">ضدتقلب و تصادفی‌سازی آزمون آنلاین</p>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={shuffleQuestions}
+                onChange={(e) => setShuffleQuestions(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-input"
+              />
+              ترتیب تصادفی سؤال‌ها برای هر دانش‌آموز
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={shuffleOptions}
+                onChange={(e) => setShuffleOptions(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-input"
+              />
+              ترتیب تصادفی گزینه‌های سؤالات تستی
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={trackTabSwitches}
+                onChange={(e) => setTrackTabSwitches(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-input"
+              />
+              ثبت خروج از تب/فوکوس و زمان هر سؤال
+            </label>
+          </div>
           <DialogFooter>
             <Button type="submit" disabled={updateExam.isPending}>
               {updateExam.isPending ? "در حال ذخیره..." : "ذخیره تغییرات"}
@@ -728,6 +774,33 @@ function QuestionImageDialog({ examId, question }: { examId: string; question: Q
 function SheetsAndResultsTab({ examId }: { examId: string }) {
   const navigate = useNavigate();
   const csvInputRef = useRef<HTMLInputElement>(null);
+  const qrInputRef = useRef<HTMLInputElement>(null);
+  const [qrScanning, setQrScanning] = useState(false);
+
+  function handleQrFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setQrScanning(true);
+    void sheetsApi
+      .detectQr(file)
+      .then((res) => {
+        if (!res.detected || !res.exam_id) {
+          toast.warning(res.message || "کد QR معتبری شناسایی نشد.");
+          return;
+        }
+        if (res.student_id) {
+          toast.success(res.message);
+          navigate(`/exams/${res.exam_id}/students/${res.student_id}/answer`);
+        } else {
+          toast.info(`${res.message} — لطفاً دانش‌آموز را انتخاب کنید.`);
+        }
+      })
+      .catch((err) => {
+        toast.error(err instanceof ApiError ? err.detail : "خطا در اسکن کد QR برگه");
+      })
+      .finally(() => setQrScanning(false));
+  }
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [csvMenuOpen, setCsvMenuOpen] = useState(false);
@@ -846,6 +919,23 @@ function SheetsAndResultsTab({ examId }: { examId: string }) {
             >
               <RefreshCw className={`h-4 w-4 ${gradeAll.isPending ? "animate-spin" : ""}`} />
               {gradeAll.isPending ? "در حال تصحیح..." : "تصحیح همه برگه‌ها"}
+            </Button>
+
+            <input
+              ref={qrInputRef}
+              type="file"
+              accept="image/*,application/pdf,.pdf"
+              className="hidden"
+              onChange={handleQrFileChange}
+            />
+            <Button
+              variant="outline"
+              disabled={qrScanning}
+              onClick={() => qrInputRef.current?.click()}
+              className="gap-1.5"
+            >
+              <ImageIcon className="h-4 w-4" />
+              {qrScanning ? "در حال اسکن..." : "اسکن برگه با QR"}
             </Button>
 
             <input
@@ -1126,6 +1216,23 @@ function SheetResultRow({
                 مخفی
               </Badge>
             )}
+            {sheet.is_flagged ? (
+              <Badge
+                variant="destructive"
+                className="text-[10px]"
+                title={`خروج از تب: ${formatFaNumber(sheet.tab_switch_count ?? 0)} بار | خروج از فوکوس: ${formatFaNumber(sheet.blur_count ?? 0)} بار`}
+              >
+                مشکوک ({formatFaNumber(sheet.tab_switch_count ?? 0)} خروج تب)
+              </Badge>
+            ) : (sheet.tab_switch_count ?? 0) > 0 ? (
+              <Badge
+                variant="warning"
+                className="text-[10px]"
+                title={`خروج از تب: ${formatFaNumber(sheet.tab_switch_count ?? 0)} بار | خروج از فوکوس: ${formatFaNumber(sheet.blur_count ?? 0)} بار`}
+              >
+                {formatFaNumber(sheet.tab_switch_count ?? 0)} خروج تب
+              </Badge>
+            ) : null}
           </div>
         ) : (
           <span className="text-xs text-muted-foreground">شرکت نکرده</span>
@@ -1369,6 +1476,9 @@ function PrintableTab({ examId, hasQuestions }: { examId: string; hasQuestions: 
   const [dpi, setDpi] = useState<string>("150");
   const [includeHeader, setIncludeHeader] = useState<boolean>(true);
   const [includeAnswerBoxes, setIncludeAnswerBoxes] = useState<boolean>(true);
+  const [includeQr, setIncludeQr] = useState<boolean>(true);
+  const [qrStudentId, setQrStudentId] = useState<string>("none");
+  const { data: students } = useStudents();
 
   if (!hasQuestions) {
     return (
@@ -1389,6 +1499,8 @@ function PrintableTab({ examId, hasQuestions }: { examId: string; hasQuestions: 
     dpi: Number(dpi),
     includeHeader,
     includeAnswerBoxes,
+    includeQr,
+    studentId: qrStudentId !== "none" ? qrStudentId : null,
   };
 
   return (
@@ -1407,6 +1519,11 @@ function PrintableTab({ examId, hasQuestions }: { examId: string; hasQuestions: 
       setIncludeHeader={setIncludeHeader}
       includeAnswerBoxes={includeAnswerBoxes}
       setIncludeAnswerBoxes={setIncludeAnswerBoxes}
+      includeQr={includeQr}
+      setIncludeQr={setIncludeQr}
+      qrStudentId={qrStudentId}
+      setQrStudentId={setQrStudentId}
+      students={students ?? []}
     />
   );
 }
@@ -1426,6 +1543,11 @@ function PrintablePreviewBody({
   setIncludeHeader,
   includeAnswerBoxes,
   setIncludeAnswerBoxes,
+  includeQr,
+  setIncludeQr,
+  qrStudentId,
+  setQrStudentId,
+  students,
 }: {
   examId: string;
   params: import("@/api/exams").PrintableExamParams;
@@ -1441,6 +1563,11 @@ function PrintablePreviewBody({
   setIncludeHeader: (v: boolean) => void;
   includeAnswerBoxes: boolean;
   setIncludeAnswerBoxes: (v: boolean) => void;
+  includeQr: boolean;
+  setIncludeQr: (v: boolean) => void;
+  qrStudentId: string;
+  setQrStudentId: (v: string) => void;
+  students: import("@/types/domain").Student[];
 }) {
   const { data: preview, isLoading, isError, error } = usePrintableExamPreview(examId, params);
 
@@ -1529,7 +1656,36 @@ function PrintablePreviewBody({
               />
               کادر پاسخ دانش‌آموز (مناسب پرینت و اسکن مجدد)
             </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={includeQr}
+                onChange={(e) => setIncludeQr(e.target.checked)}
+                className="h-4 w-4 rounded border-input"
+              />
+              کد QR شناسایی خودکار روی برگه
+            </label>
           </div>
+
+          {includeQr && (
+            <div className="max-w-xs space-y-1.5">
+              <Label className="text-xs">صدور برگه اختصاصی برای دانش‌آموز (اختیاری)</Label>
+              <Select value={qrStudentId} onValueChange={setQrStudentId}>
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="عمومی (فقط شناسه آزمون)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">عمومی (فقط شناسه آزمون)</SelectItem>
+                  {students.map((st) => (
+                    <SelectItem key={st.id} value={st.id}>
+                      {st.full_name}
+                      {st.student_code ? ` (${st.student_code})` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2 border-t pt-4">
             <Button type="button" onClick={() => window.print()} disabled={!preview}>

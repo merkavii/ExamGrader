@@ -46,6 +46,9 @@ export interface ExamCreateRequest {
   access_password?: string | null;
   auto_grade_and_publish?: boolean;
   allow_student_photo_upload?: boolean;
+  shuffle_questions?: boolean;
+  shuffle_options?: boolean;
+  track_tab_switches?: boolean;
 }
 
 export interface ExamUpdateRequest {
@@ -63,6 +66,9 @@ export interface ExamUpdateRequest {
   auto_grade_and_publish?: boolean | null;
   results_published?: boolean | null;
   allow_student_photo_upload?: boolean | null;
+  shuffle_questions?: boolean | null;
+  shuffle_options?: boolean | null;
+  track_tab_switches?: boolean | null;
 }
 
 export interface QuestionCreateRequest {
@@ -97,8 +103,16 @@ export interface ExamUnlockRequest {
   password?: string | null;
 }
 
+export interface AntiCheatSubmitPayload {
+  tab_switch_count: number;
+  blur_count: number;
+  question_timings?: Record<string, number>;
+  events?: Array<{ type: string; timestamp: string; question_id?: string }>;
+}
+
 export interface StudentExamSubmitRequest {
   answers: StudentAnswerSubmitItem[];
+  anti_cheat?: AntiCheatSubmitPayload;
 }
 
 export interface StudentCreateRequest {

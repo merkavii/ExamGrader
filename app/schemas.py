@@ -68,6 +68,9 @@ class ExamCreateRequest(BaseModel):
     access_password: str | None = None
     auto_grade_and_publish: bool = False
     allow_student_photo_upload: bool = False
+    shuffle_questions: bool = False
+    shuffle_options: bool = False
+    track_tab_switches: bool = True
 
 
 class ExamUpdateRequest(BaseModel):
@@ -85,6 +88,9 @@ class ExamUpdateRequest(BaseModel):
     auto_grade_and_publish: bool | None = None
     results_published: bool | None = None
     allow_student_photo_upload: bool | None = None
+    shuffle_questions: bool | None = None
+    shuffle_options: bool | None = None
+    track_tab_switches: bool | None = None
 
 
 class ExamPublishRequest(BaseModel):
@@ -181,6 +187,10 @@ class SheetProcessingItem(BaseModel):
     overall_status: GradingStatus
     is_online_submission: bool = False
     results_published: bool = False
+    tab_switch_count: int = 0
+    blur_count: int = 0
+    is_flagged: bool = False
+    question_timings: dict[str, int] | None = None
 
 
 class ExamProcessingStatusResponse(BaseModel):
@@ -280,12 +290,36 @@ class UnlockedExamResponse(BaseModel):
     expires_at: datetime | None = None
     already_submitted: bool = False
     allow_student_photo_upload: bool = False
+    track_tab_switches: bool = True
+    shuffle_questions: bool = False
+    shuffle_options: bool = False
+    tab_switch_count: int = 0
+    blur_count: int = 0
     questions: list[SanitizedQuestionResponse]
     existing_answers: dict[str, AnswerContent] = Field(default_factory=dict)
 
 
+class ProctorEventRequest(BaseModel):
+    event_type: str = Field(pattern="^(tab_switch|blur)$")
+    question_id: str | None = None
+
+
+class ProctorEventResponse(BaseModel):
+    tab_switch_count: int
+    blur_count: int
+    is_flagged: bool
+
+
+class AntiCheatSubmitPayload(BaseModel):
+    tab_switch_count: int = Field(default=0, ge=0, le=1000)
+    blur_count: int = Field(default=0, ge=0, le=1000)
+    question_timings: dict[str, int] | None = None
+    events: list[dict] | None = None
+
+
 class StudentExamSubmitRequest(BaseModel):
     answers: list[StudentAnswerSubmitItem]
+    anti_cheat: AntiCheatSubmitPayload | None = None
 
 
 class StudentHistoryItem(BaseModel):

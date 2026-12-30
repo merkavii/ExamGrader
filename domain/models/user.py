@@ -93,3 +93,8 @@ class ExamAttempt(BaseModel):
     started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     submitted_at: datetime | None = None
     status: str = "in_progress"  # "in_progress" | "submitted"
+    tab_switch_count: int = 0
+    blur_count: int = 0
+    question_timings: dict[str, int] | None = None
+    anti_cheat_events: list[dict] | None = None
+    is_flagged: bool = False

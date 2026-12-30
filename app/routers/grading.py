@@ -351,6 +351,10 @@ def get_exam_processing_status(
                 overall_status=overall_status,
                 is_online_submission=is_online,
                 results_published=is_published,
+                tab_switch_count=attempt.tab_switch_count if attempt else 0,
+                blur_count=attempt.blur_count if attempt else 0,
+                is_flagged=bool(attempt.is_flagged) if attempt else False,
+                question_timings=attempt.question_timings if attempt else None,
             )
         )
 

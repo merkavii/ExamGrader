@@ -66,6 +66,9 @@ class SqlExamRepository:
         auto_grade_and_publish: bool | None = None,
         results_published: bool | None = None,
         allow_student_photo_upload: bool | None = None,
+        shuffle_questions: bool | None = None,
+        shuffle_options: bool | None = None,
+        track_tab_switches: bool | None = None,
     ) -> Exam | None:
         orm_exam = self._session.get(ExamORM, exam_id)
         if not orm_exam or orm_exam.is_deleted:
@@ -98,6 +101,12 @@ class SqlExamRepository:
             orm_exam.results_published = results_published
         if allow_student_photo_upload is not None:
             orm_exam.allow_student_photo_upload = allow_student_photo_upload
+        if shuffle_questions is not None:
+            orm_exam.shuffle_questions = shuffle_questions
+        if shuffle_options is not None:
+            orm_exam.shuffle_options = shuffle_options
+        if track_tab_switches is not None:
+            orm_exam.track_tab_switches = track_tab_switches
         self._session.commit()
         return exam_from_orm(orm_exam)
 

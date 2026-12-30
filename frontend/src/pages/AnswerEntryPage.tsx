@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { FileText, ImagePlus, Lock, Sparkles } from "lucide-react";
 import { ApiError } from "@/api/client";
+import { sheetsApi } from "@/api/sheets";
 import { Button } from "@/components/ui/button";
 import { AiGeneratingLoader } from "@/components/ui/ai-generating-loader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,6 +51,44 @@ export function AnswerEntryPage() {
   const [activeSource, setActiveSource] = useState<AnswerSource>("manual");
   const [imageQualityScore, setImageQualityScore] = useState<number | null>(null);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const [qrMatchNotice, setQrMatchNotice] = useState<{
+    kind: "match" | "mismatch";
+    message: string;
+    targetExamId?: string | null;
+    targetStudentId?: string | null;
+  } | null>(null);
+
+  const checkQrCode = (file: File) => {
+    setQrMatchNotice(null);
+    void sheetsApi
+      .detectQr(file)
+      .then((res) => {
+        if (!res.detected || !res.exam_id) return;
+        const examMismatch = res.exam_id !== examId;
+        const studentMismatch = Boolean(res.student_id && res.student_id !== studentId);
+        if (examMismatch || studentMismatch) {
+          setQrMatchNotice({
+            kind: "mismatch",
+            message: `هشدار QR: این برگه متعلق به «${res.exam_title ?? res.exam_id}»${
+              res.student_full_name ? ` — ${res.student_full_name}` : ""
+            } است!`,
+            targetExamId: res.exam_id,
+            targetStudentId: res.student_id,
+          });
+          toast.warning("کد QR این برگه با آزمون یا دانش‌آموز فعلی مطابقت ندارد!");
+        } else {
+          setQrMatchNotice({
+            kind: "match",
+            message: `کد QR تأیید شد: ${res.exam_title ?? ""}${
+              res.student_full_name ? ` — ${res.student_full_name}` : ""
+            }`,
+          });
+        }
+      })
+      .catch(() => {
+        // ignore QR scan errors during normal upload flow
+      });
+  };
 
   useEffect(() => {
     return () => {
@@ -143,6 +182,7 @@ export function AnswerEntryPage() {
 
   const handleImageSelected = (file: File) => {
     replacePreviews([file]);
+    checkQrCode(file);
 
     extractFromImage.mutate(file, {
       onSuccess: (result) =>
@@ -159,6 +199,7 @@ export function AnswerEntryPage() {
   const handleAiImagesSelected = (files: File[]) => {
     if (files.length === 0) return;
     replacePreviews(files);
+    checkQrCode(files[0]);
 
     const onSuccess = (result: {
       extracted_answers: ExtractedAnswer[];
@@ -183,6 +224,7 @@ export function AnswerEntryPage() {
 
   const handlePdfSelected = (file: File) => {
     replacePreviews([]);
+    checkQrCode(file);
 
     extractFromPdf.mutate(file, {
       onSuccess: (result) => {
@@ -263,6 +305,29 @@ export function AnswerEntryPage() {
         isImagePending={extractFromImage.isPending}
         isPdfPending={extractFromPdf.isPending}
       />
+
+      {qrMatchNotice && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2.5 text-xs ${
+            qrMatchNotice.kind === "mismatch"
+              ? "border-amber-500/50 bg-amber-500/10 text-amber-200"
+              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+          }`}
+        >
+          <span>{qrMatchNotice.message}</span>
+          {qrMatchNotice.kind === "mismatch" &&
+            qrMatchNotice.targetExamId &&
+            qrMatchNotice.targetStudentId && (
+              <Button size="sm" variant="outline" asChild className="h-7 text-xs">
+                <Link
+                  to={`/exams/${qrMatchNotice.targetExamId}/students/${qrMatchNotice.targetStudentId}/answer`}
+                >
+                  انتقال به برگه درست
+                </Link>
+              </Button>
+            )}
+        </div>
+      )}
 
       {(extractWithAi.isPending || extractWithAiMulti.isPending) && (
         <Card className="border-primary/30 bg-card/90">

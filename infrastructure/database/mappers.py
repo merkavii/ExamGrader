@@ -65,6 +65,11 @@ def attempt_from_orm(orm_attempt: ExamAttemptORM) -> ExamAttempt:
         started_at=orm_attempt.started_at,
         submitted_at=orm_attempt.submitted_at,
         status=orm_attempt.status,
+        tab_switch_count=int(getattr(orm_attempt, "tab_switch_count", 0) or 0),
+        blur_count=int(getattr(orm_attempt, "blur_count", 0) or 0),
+        question_timings=getattr(orm_attempt, "question_timings", None),
+        anti_cheat_events=getattr(orm_attempt, "anti_cheat_events", None),
+        is_flagged=bool(getattr(orm_attempt, "is_flagged", False)),
     )
 
 
@@ -114,6 +119,9 @@ def exam_to_orm(exam: Exam, access_password_hash: str | None = None) -> ExamORM:
         auto_grade_and_publish=exam.auto_grade_and_publish,
         results_published=exam.results_published,
         allow_student_photo_upload=exam.allow_student_photo_upload,
+        shuffle_questions=exam.shuffle_questions,
+        shuffle_options=exam.shuffle_options,
+        track_tab_switches=exam.track_tab_switches,
         is_deleted=exam.is_deleted,
         created_at=exam.created_at,
         questions=[question_to_orm(question) for question in exam.questions],
@@ -134,6 +142,9 @@ def exam_from_orm(orm_exam: ExamORM) -> Exam:
         auto_grade_and_publish=bool(getattr(orm_exam, "auto_grade_and_publish", False)),
         results_published=bool(getattr(orm_exam, "results_published", False)),
         allow_student_photo_upload=bool(getattr(orm_exam, "allow_student_photo_upload", False)),
+        shuffle_questions=bool(getattr(orm_exam, "shuffle_questions", False)),
+        shuffle_options=bool(getattr(orm_exam, "shuffle_options", False)),
+        track_tab_switches=bool(getattr(orm_exam, "track_tab_switches", True)),
         is_deleted=bool(orm_exam.is_deleted),
         created_at=orm_exam.created_at,
         questions=[question_from_orm(q) for q in orm_exam.questions],
